@@ -1,0 +1,150 @@
+import { useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import { OverviewCards } from '../components/OverviewCards'
+import { StatusBadge } from '../components/StatusBadge'
+import { formatDate, formatMoney, formatNumber } from '../lib/format'
+import type { InventoryItem, Invoice } from '../types/api'
+
+interface HomePageProps {
+  inventory: InventoryItem[]
+  invoices: Invoice[]
+  loading: boolean
+}
+
+export function HomePage({ inventory, invoices, loading }: HomePageProps) {
+  const lowOrOutOfStock = useMemo(
+    () =>
+      inventory
+        .filter((item) => item.status === 'OUT_OF_STOCK' || item.quantity <= 5)
+        .slice(0, 5),
+    [inventory],
+  )
+
+  const recentInvoices = useMemo(() => invoices.slice(0, 5), [invoices])
+
+  return (
+    <section className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-neutral-900">
+            Overview
+          </h2>
+          <p className="text-sm text-neutral-500">
+            Summary of inventory stock, valuation, and billing activity.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Link
+            to="/inventory"
+            className="rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 transition-colors"
+          >
+            Inventory
+          </Link>
+          <Link
+            to="/invoices"
+            className="rounded-lg bg-neutral-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-neutral-800 transition-colors"
+          >
+            Invoices
+          </Link>
+        </div>
+      </div>
+
+      <OverviewCards inventory={inventory} invoices={invoices} />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="rounded-xl border border-neutral-200 bg-white overflow-hidden">
+          <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
+            <h3 className="text-sm font-semibold text-neutral-900">
+              Stock Attention
+            </h3>
+            <Link
+              to="/inventory"
+              className="text-xs font-medium text-neutral-600 hover:text-neutral-900"
+            >
+              View all →
+            </Link>
+          </div>
+
+          {loading && inventory.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs text-neutral-500">
+              Loading inventory...
+            </div>
+          ) : lowOrOutOfStock.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs text-neutral-500">
+              {inventory.length === 0
+                ? 'No inventory items added yet.'
+                : 'All products are well stocked.'}
+            </div>
+          ) : (
+            <ul className="divide-y divide-neutral-200">
+              {lowOrOutOfStock.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-neutral-900">
+                      {item.productName}
+                    </p>
+                    <p className="font-mono text-xs text-neutral-500">
+                      {item.code} · {formatNumber(item.quantity)} left
+                    </p>
+                  </div>
+                  <StatusBadge status={item.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-neutral-200 bg-white overflow-hidden">
+          <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
+            <h3 className="text-sm font-semibold text-neutral-900">
+              Recent Invoices
+            </h3>
+            <Link
+              to="/invoices"
+              className="text-xs font-medium text-neutral-600 hover:text-neutral-900"
+            >
+              View all →
+            </Link>
+          </div>
+
+          {loading && invoices.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs text-neutral-500">
+              Loading invoices...
+            </div>
+          ) : recentInvoices.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs text-neutral-500">
+              No invoices issued yet.
+            </div>
+          ) : (
+            <ul className="divide-y divide-neutral-200">
+              {recentInvoices.map((inv) => (
+                <li
+                  key={inv.id}
+                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-neutral-900">
+                      {inv.companyName}
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      <span className="font-mono">{inv.invoiceNumber}</span> ·{' '}
+                      {formatDate(inv.createdAt)}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-mono tabular-nums font-medium text-neutral-900">
+                    {formatMoney(inv.totalAmount)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+

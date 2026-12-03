@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link, NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { ErrorBanner } from './components/ErrorBanner'
-import { InventoryView } from './components/InventoryView'
-import { InvoicesView } from './components/InvoicesView'
-import { OverviewCards } from './components/OverviewCards'
 import { healthApi, inventoryApi, invoiceApi } from './lib/api'
+import { HomePage } from './pages/HomePage'
+import { InventoryPage } from './pages/InventoryPage'
+import { InvoicesPage } from './pages/InvoicesPage'
 import type { HealthResponse, InventoryItem, Invoice } from './types/api'
 
-type ActiveTab = 'inventory' | 'invoices'
+function navLinkClass({ isActive }: { isActive: boolean }): string {
+  return `rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${
+    isActive
+      ? 'bg-white text-neutral-900 shadow-xs'
+      : 'text-neutral-600 hover:text-neutral-900'
+  }`
+}
 
 function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('inventory')
   const [inventory, setInventory] = useState<InventoryItem[]>([])
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [health, setHealth] = useState<HealthResponse | null>(null)
@@ -73,14 +79,14 @@ function App() {
       <header className="border-b border-neutral-200 bg-white no-print">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex items-center justify-between gap-4">
-            <div>
-              <h1 className="text-base font-semibold tracking-tight text-neutral-900">
+            <Link to="/" className="group">
+              <h1 className="text-base font-semibold tracking-tight text-neutral-900 group-hover:text-neutral-700">
                 Surgical ERP
               </h1>
               <p className="text-xs text-neutral-500">
                 Inventory &amp; VAT Invoicing
               </p>
-            </div>
+            </Link>
 
             <div className="flex items-center gap-2 sm:hidden">
               <span
@@ -105,34 +111,21 @@ function App() {
               aria-label="Primary"
               className="inline-flex rounded-lg border border-neutral-200 bg-neutral-50 p-0.5"
             >
-              <button
-                type="button"
-                onClick={() => setActiveTab('inventory')}
-                className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
-                  activeTab === 'inventory'
-                    ? 'bg-white text-neutral-900 shadow-xs'
-                    : 'text-neutral-600 hover:text-neutral-900'
-                }`}
-              >
+              <NavLink to="/" end className={navLinkClass}>
+                Home
+              </NavLink>
+              <NavLink to="/inventory" className={navLinkClass}>
                 Inventory
                 <span className="ml-1.5 font-mono text-xs text-neutral-400">
                   {inventory.length}
                 </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('invoices')}
-                className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
-                  activeTab === 'invoices'
-                    ? 'bg-white text-neutral-900 shadow-xs'
-                    : 'text-neutral-600 hover:text-neutral-900'
-                }`}
-              >
+              </NavLink>
+              <NavLink to="/invoices" className={navLinkClass}>
                 Invoices
                 <span className="ml-1.5 font-mono text-xs text-neutral-400">
                   {invoices.length}
                 </span>
-              </button>
+              </NavLink>
             </nav>
 
             <div className="hidden sm:flex items-center gap-2">
@@ -172,41 +165,55 @@ function App() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
-        <div className="no-print space-y-6">
-          {Boolean(error) && (
-            <div className="space-y-2">
-              <ErrorBanner error={error} onDismiss={() => setError(null)} />
-              <div>
-                <button
-                  type="button"
-                  onClick={() => void loadAll()}
-                  className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-50 cursor-pointer"
-                >
-                  Retry Connection
-                </button>
-              </div>
+        {Boolean(error) && (
+          <div className="space-y-2 no-print">
+            <ErrorBanner error={error} onDismiss={() => setError(null)} />
+            <div>
+              <button
+                type="button"
+                onClick={() => void loadAll()}
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-50 cursor-pointer"
+              >
+                Retry Connection
+              </button>
             </div>
-          )}
+          </div>
+        )}
 
-          <OverviewCards inventory={inventory} invoices={invoices} />
-        </div>
-
-        <div className="print:block">
-          {activeTab === 'inventory' ? (
-            <InventoryView
-              items={inventory}
-              loading={loading}
-              onRefresh={loadAll}
-            />
-          ) : (
-            <InvoicesView
-              invoices={invoices}
-              inventory={inventory}
-              loading={loading}
-              onRefresh={loadAll}
-            />
-          )}
-        </div>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <HomePage
+                inventory={inventory}
+                invoices={invoices}
+                loading={loading}
+              />
+            }
+          />
+          <Route
+            path="/inventory"
+            element={
+              <InventoryPage
+                items={inventory}
+                loading={loading}
+                onRefresh={loadAll}
+              />
+            }
+          />
+          <Route
+            path="/invoices"
+            element={
+              <InvoicesPage
+                invoices={invoices}
+                inventory={inventory}
+                loading={loading}
+                onRefresh={loadAll}
+              />
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </main>
     </div>
   )
