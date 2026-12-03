@@ -1,0 +1,94 @@
+export type InventoryStatus = 'AVAILABLE' | 'OUT_OF_STOCK'
+
+export interface InventoryItem {
+  id: string
+  code: string
+  productName: string
+  quantity: number
+  price: number
+  status: InventoryStatus
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateInventoryInput {
+  code: string
+  productName: string
+  quantity: number
+  price: number
+  status: InventoryStatus
+}
+
+export type UpdateInventoryInput = Partial<CreateInventoryInput>
+
+export interface InvoiceLineItem {
+  id: string
+  invoiceId: string
+  inventoryId: string
+  productName: string
+  unitPrice: number
+  quantity: number
+  lineTotal: number
+}
+
+export interface Invoice {
+  id: string
+  invoiceNumber: string
+  vatNumber: string | null
+  companyName: string
+  customerName: string
+  subtotal: number
+  vatRate: number
+  vatAmount: number
+  totalAmount: number
+  sellerName: string
+  sellerAddress: string
+  sellerVat: string | null
+  sellerPhone: string | null
+  items: InvoiceLineItem[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateInvoiceItemInput {
+  inventoryId: string
+  quantity: number
+}
+
+export interface CreateInvoiceInput {
+  invoiceNumber: string
+  customerName: string
+  companyName: string
+  vatNumber?: string
+  vatRate?: number
+  items: CreateInvoiceItemInput[]
+}
+
+export interface HealthResponse {
+  status: 'ok' | 'degraded'
+  timestamp: string
+  uptimeSeconds: number
+  environment: string
+  checks: {
+    database: {
+      status: 'up' | 'down'
+      latencyMs: number
+    }
+  }
+}
+
+export interface ValidationIssueDetail {
+  path: string
+  message: string
+  code: string
+}
+
+export interface ApiErrorBody {
+  error: {
+    code: string
+    message: string
+    details?: ValidationIssueDetail[]
+  }
+  requestId?: string
+}
+
