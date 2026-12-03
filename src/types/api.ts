@@ -24,7 +24,7 @@ export type UpdateInventoryInput = Partial<CreateInventoryInput>
 export interface InvoiceLineItem {
   id: string
   invoiceId: string
-  inventoryId: string
+  inventoryId: string | null
   productName: string
   unitPrice: number
   quantity: number

@@ -47,7 +47,8 @@ export function InvoicesView({
   const [customerName, setCustomerName] = useState('')
   const [vatNumber, setVatNumber] = useState('')
   const [vatRate, setVatRate] = useState('13')
-  const [productSearch, setProductSearch] = useState('')
+  const [pickerInventoryId, setPickerInventoryId] = useState('')
+  const [pickerQuantity, setPickerQuantity] = useState('1')
   const [draftItems, setDraftItems] = useState<DraftLineItem[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<unknown>(null)
@@ -67,16 +68,6 @@ export function InvoicesView({
     [inventory],
   )
 
-  const filteredCatalogItems = useMemo(() => {
-    const query = productSearch.trim().toLowerCase()
-    if (!query) return inStockItems
-    return inStockItems.filter(
-      (item) =>
-        item.productName.toLowerCase().includes(query) ||
-        item.code.toLowerCase().includes(query),
-    )
-  }, [inStockItems, productSearch])
-
   const cartQtyByInventoryId = useMemo(() => {
     const map = new Map<string, number>()
     for (const row of draftItems) {
@@ -87,6 +78,14 @@ export function InvoicesView({
     }
     return map
   }, [draftItems])
+
+  const selectedPickerProduct = pickerInventoryId
+    ? inventoryById.get(pickerInventoryId)
+    : undefined
+  const selectedPickerRemaining = selectedPickerProduct
+    ? selectedPickerProduct.quantity -
+      (cartQtyByInventoryId.get(selectedPickerProduct.id) ?? 0)
+    : 0
 
   const filteredInvoices = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -124,20 +123,43 @@ export function InvoicesView({
     setCustomerName('')
     setVatNumber('')
     setVatRate('13')
-    setProductSearch('')
+    setPickerInventoryId('')
+    setPickerQuantity('1')
     setDraftItems([])
     setFormError(null)
     setCreateOpen(true)
   }
 
-  function addProductToCart(product: InventoryItem) {
+  function handleAddSelectedProduct() {
     setFormError(null)
+    if (!selectedPickerProduct) {
+      setFormError(new Error('Please select a product to add.'))
+      return
+    }
+
+    const qtyToAdd = Number(pickerQuantity)
+    if (!Number.isInteger(qtyToAdd) || qtyToAdd < 1) {
+      setFormError(new Error('Quantity to add must be at least 1.'))
+      return
+    }
+
+    if (qtyToAdd > selectedPickerRemaining) {
+      setFormError(
+        new Error(
+          `Only ${selectedPickerRemaining} remaining in stock for "${selectedPickerProduct.productName}".`,
+        ),
+      )
+      return
+    }
+
     setDraftItems((prev) => {
-      const existing = prev.find((row) => row.inventoryId === product.id)
+      const existing = prev.find(
+        (row) => row.inventoryId === selectedPickerProduct.id,
+      )
       if (existing) {
         const nextQty = Math.min(
-          product.quantity,
-          (Number(existing.quantity) || 0) + 1,
+          selectedPickerProduct.quantity,
+          (Number(existing.quantity) || 0) + qtyToAdd,
         )
         return prev.map((row) =>
           row.key === existing.key ? { ...row, quantity: String(nextQty) } : row,
@@ -147,11 +169,14 @@ export function InvoicesView({
         ...prev,
         {
           key: crypto.randomUUID(),
-          inventoryId: product.id,
-          quantity: '1',
+          inventoryId: selectedPickerProduct.id,
+          quantity: String(qtyToAdd),
         },
       ]
     })
+
+    setPickerInventoryId('')
+    setPickerQuantity('1')
   }
 
   function updateDraftQuantity(key: string, nextQuantity: string) {
@@ -518,70 +543,72 @@ export function InvoicesView({
             </div>
           </div>
 
-          <div className="space-y-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
-                Select Products
-              </h3>
-              <input
-                type="search"
-                value={productSearch}
-                onChange={(e) => setProductSearch(e.target.value)}
-                placeholder="Filter products by name or code..."
-                className="w-full sm:w-64 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none"
-              />
-            </div>
+          <div className="space-y-2.5">
+            <label
+              htmlFor="inv-product-picker"
+              className="block text-xs font-semibold uppercase tracking-wider text-neutral-500"
+            >
+              Add Product
+            </label>
 
-            <div className="max-h-44 overflow-y-auto rounded-lg border border-neutral-200 bg-white divide-y divide-neutral-200">
-              {filteredCatalogItems.length === 0 ? (
-                <div className="px-3 py-5 text-center text-xs text-neutral-500">
-                  {inStockItems.length === 0
-                    ? 'No in-stock products available.'
-                    : 'No matching products.'}
-                </div>
-              ) : (
-                filteredCatalogItems.map((item) => {
-                  const inCart = cartQtyByInventoryId.get(item.id) ?? 0
-                  const remaining = item.quantity - inCart
-                  return (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-neutral-50"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs text-neutral-500">
-                            {item.code}
-                          </span>
-                          <span className="truncate font-medium text-neutral-900">
-                            {item.productName}
-                          </span>
-                          {inCart > 0 && (
-                            <span className="rounded-full bg-neutral-100 px-2 py-0.5 font-mono text-[11px] font-medium text-neutral-700">
-                              {inCart} in cart
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-neutral-500">
-                          <span className="font-mono tabular-nums">
-                            {formatMoney(item.price)}
-                          </span>{' '}
-                          · {formatNumber(remaining)} available
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center rounded-lg border border-neutral-200 bg-neutral-50/70 p-2.5">
+              <div className="flex-1">
+                <select
+                  id="inv-product-picker"
+                  value={pickerInventoryId}
+                  onChange={(e) => {
+                    setPickerInventoryId(e.target.value)
+                    setPickerQuantity('1')
+                    setFormError(null)
+                  }}
+                  className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
+                >
+                  <option value="">Select a product to add...</option>
+                  {inStockItems.map((item) => {
+                    const inCart = cartQtyByInventoryId.get(item.id) ?? 0
+                    const remaining = item.quantity - inCart
+                    return (
+                      <option
+                        key={item.id}
+                        value={item.id}
                         disabled={remaining <= 0}
-                        onClick={() => addProductToCart(item)}
-                        className="shrink-0 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-800 hover:bg-neutral-900 hover:text-white hover:border-neutral-900 disabled:opacity-40 disabled:hover:bg-white disabled:hover:text-neutral-800 disabled:hover:border-neutral-300 disabled:cursor-not-allowed transition-colors cursor-pointer"
                       >
-                        {remaining <= 0 ? 'Maxed' : '+ Add'}
-                      </button>
-                    </div>
-                  )
-                })
-              )}
+                        [{item.code}] {item.productName} —{' '}
+                        {formatMoney(item.price)} ({remaining} available)
+                      </option>
+                    )
+                  })}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={
+                    selectedPickerRemaining > 0
+                      ? selectedPickerRemaining
+                      : undefined
+                  }
+                  step={1}
+                  disabled={!selectedPickerProduct}
+                  value={pickerQuantity}
+                  onChange={(e) => setPickerQuantity(e.target.value)}
+                  aria-label="Quantity to add"
+                  className="w-20 rounded-md border border-neutral-300 bg-white px-2.5 py-2 text-center font-mono tabular-nums text-sm text-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-400 focus:border-neutral-900 focus:outline-none"
+                />
+
+                <button
+                  type="button"
+                  disabled={
+                    !selectedPickerProduct || selectedPickerRemaining <= 0
+                  }
+                  onClick={handleAddSelectedProduct}
+                  className="shrink-0 rounded-md bg-neutral-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                >
+                  + Add
+                </button>
+              </div>
             </div>
           </div>
 
@@ -603,7 +630,8 @@ export function InvoicesView({
 
             {draftItems.length === 0 ? (
               <div className="rounded-lg border border-dashed border-neutral-300 bg-neutral-50/70 px-4 py-6 text-center text-xs text-neutral-500">
-                No products added yet. Click <span className="font-medium text-neutral-700">+ Add</span> on any product above to add it to this invoice.
+                Cart is empty. Choose a product from the dropdown above and click{' '}
+                <span className="font-medium text-neutral-700">+ Add</span>.
               </div>
             ) : (
               <div className="space-y-2">
