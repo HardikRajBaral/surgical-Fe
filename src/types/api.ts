@@ -4,6 +4,7 @@ export interface InventoryItem {
   id: string
   code: string
   productName: string
+  country: string
   quantity: number
   price: number
   status: InventoryStatus
@@ -14,9 +15,21 @@ export interface InventoryItem {
 export interface CreateInventoryInput {
   code: string
   productName: string
+  country: string
   quantity: number
   price: number
   status: InventoryStatus
+}
+
+export interface CountryAnalytics {
+  country: string
+  skuCount: number
+  availableCount: number
+  outOfStockCount: number
+  totalUnits: number
+  stockValue: number
+  unitsSold: number
+  salesRevenue: number
 }
 
 export type UpdateInventoryInput = Partial<CreateInventoryInput>

@@ -1,5 +1,6 @@
 import type {
   ApiErrorBody,
+  CountryAnalytics,
   CreateInventoryInput,
   CreateInvoiceInput,
   HealthResponse,
@@ -79,6 +80,8 @@ export const healthApi = {
 
 export const inventoryApi = {
   list: () => request<InventoryItem[]>('/api/v1/inventory'),
+  countryAnalytics: () =>
+    request<CountryAnalytics[]>('/api/v1/inventory/analytics/countries'),
   get: (id: string) => request<InventoryItem>(`/api/v1/inventory/${id}`),
   create: (input: CreateInventoryInput) =>
     request<InventoryItem>('/api/v1/inventory', {

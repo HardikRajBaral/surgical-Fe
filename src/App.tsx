@@ -5,7 +5,12 @@ import { healthApi, inventoryApi, invoiceApi } from './lib/api'
 import { HomePage } from './pages/HomePage'
 import { InventoryPage } from './pages/InventoryPage'
 import { InvoicesPage } from './pages/InvoicesPage'
-import type { HealthResponse, InventoryItem, Invoice } from './types/api'
+import type {
+  CountryAnalytics,
+  HealthResponse,
+  InventoryItem,
+  Invoice,
+} from './types/api'
 
 function navLinkClass({ isActive }: { isActive: boolean }): string {
   return `rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${
@@ -18,28 +23,34 @@ function navLinkClass({ isActive }: { isActive: boolean }): string {
 function App() {
   const [inventory, setInventory] = useState<InventoryItem[]>([])
   const [invoices, setInvoices] = useState<Invoice[]>([])
+  const [countryAnalytics, setCountryAnalytics] = useState<CountryAnalytics[]>(
+    [],
+  )
   const [health, setHealth] = useState<HealthResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
 
   const fetchDashboardData = useCallback(async () => {
-    const [healthRes, inventoryRes, invoicesRes] = await Promise.all([
-      healthApi.check().catch(() => null),
-      inventoryApi.list(),
-      invoiceApi.list(),
-    ])
-    return { healthRes, inventoryRes, invoicesRes }
+    const [healthRes, inventoryRes, invoicesRes, analyticsRes] =
+      await Promise.all([
+        healthApi.check().catch(() => null),
+        inventoryApi.list(),
+        invoiceApi.list(),
+        inventoryApi.countryAnalytics().catch(() => []),
+      ])
+    return { healthRes, inventoryRes, invoicesRes, analyticsRes }
   }, [])
 
   const loadAll = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const { healthRes, inventoryRes, invoicesRes } =
+      const { healthRes, inventoryRes, invoicesRes, analyticsRes } =
         await fetchDashboardData()
       setHealth(healthRes)
       setInventory(inventoryRes)
       setInvoices(invoicesRes)
+      setCountryAnalytics(analyticsRes)
     } catch (err) {
       setHealth(null)
       setError(err)
@@ -51,11 +62,12 @@ function App() {
   useEffect(() => {
     let active = true
     fetchDashboardData()
-      .then(({ healthRes, inventoryRes, invoicesRes }) => {
+      .then(({ healthRes, inventoryRes, invoicesRes, analyticsRes }) => {
         if (!active) return
         setHealth(healthRes)
         setInventory(inventoryRes)
         setInvoices(invoicesRes)
+        setCountryAnalytics(analyticsRes)
         setError(null)
       })
       .catch((err) => {
@@ -187,6 +199,7 @@ function App() {
               <HomePage
                 inventory={inventory}
                 invoices={invoices}
+                countryAnalytics={countryAnalytics}
                 loading={loading}
               />
             }

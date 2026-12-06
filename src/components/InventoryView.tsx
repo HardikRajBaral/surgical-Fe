@@ -19,6 +19,7 @@ interface InventoryViewProps {
 interface InventoryFormState {
   code: string
   productName: string
+  country: string
   quantity: string
   price: string
   status: InventoryStatus
@@ -27,10 +28,19 @@ interface InventoryFormState {
 const EMPTY_FORM: InventoryFormState = {
   code: '',
   productName: '',
+  country: '',
   quantity: '0',
   price: '0',
   status: 'AVAILABLE',
 }
+
+const SUGGESTED_COUNTRIES = [
+  'India',
+  'China',
+  'South Korea',
+  'Malaysia',
+  'Singapore',
+]
 
 export function InventoryView({
   items,
@@ -38,6 +48,7 @@ export function InventoryView({
   onRefresh,
 }: InventoryViewProps) {
   const [search, setSearch] = useState('')
+  const [countryFilter, setCountryFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState<'ALL' | InventoryStatus>(
     'ALL',
   )
@@ -52,17 +63,28 @@ export function InventoryView({
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<unknown>(null)
 
+  const countries = useMemo(() => {
+    const set = new Set<string>()
+    for (const item of items) {
+      if (item.country) set.add(item.country)
+    }
+    return [...set].sort((a, b) => a.localeCompare(b))
+  }, [items])
+
   const filteredItems = useMemo(() => {
     const query = search.trim().toLowerCase()
     return items.filter((item) => {
       if (statusFilter !== 'ALL' && item.status !== statusFilter) return false
+      if (countryFilter !== 'ALL' && item.country !== countryFilter)
+        return false
       if (!query) return true
       return (
         item.productName.toLowerCase().includes(query) ||
-        item.code.toLowerCase().includes(query)
+        item.code.toLowerCase().includes(query) ||
+        item.country.toLowerCase().includes(query)
       )
     })
-  }, [items, search, statusFilter])
+  }, [items, search, statusFilter, countryFilter])
 
   function openCreateModal() {
     setEditingItem(null)
@@ -76,6 +98,7 @@ export function InventoryView({
     setForm({
       code: item.code,
       productName: item.productName,
+      country: item.country ?? '',
       quantity: String(item.quantity),
       price: String(item.price),
       status: item.status,
@@ -104,11 +127,16 @@ export function InventoryView({
 
     const trimmedCode = form.code.trim().toUpperCase()
     const trimmedName = form.productName.trim()
+    const trimmedCountry = form.country.trim()
     const quantityNum = Number(form.quantity)
     const priceNum = Number(form.price)
 
-    if (!trimmedCode || !trimmedName) {
-      setFormError(new Error('Product code and product name are required.'))
+    if (!trimmedCode || !trimmedName || !trimmedCountry) {
+      setFormError(
+        new Error(
+          'Product code, product name, and import country are required.',
+        ),
+      )
       return
     }
     if (!Number.isInteger(quantityNum) || quantityNum < 0) {
@@ -123,6 +151,7 @@ export function InventoryView({
     const payload: CreateInventoryInput = {
       code: trimmedCode,
       productName: trimmedName,
+      country: trimmedCountry,
       quantity: quantityNum,
       price: priceNum,
       status: form.status,
@@ -186,35 +215,50 @@ export function InventoryView({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by product name or code..."
+            placeholder="Search by product name, code, or country..."
             className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-400 focus:bg-white focus:outline-none"
           />
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {(['ALL', 'AVAILABLE', 'OUT_OF_STOCK'] as const).map((status) => {
-            const active = statusFilter === status
-            const label =
-              status === 'ALL'
-                ? 'All'
-                : status === 'AVAILABLE'
-                  ? 'Available'
-                  : 'Out of stock'
-            return (
-              <button
-                key={status}
-                type="button"
-                onClick={() => setStatusFilter(status)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-neutral-900 text-white'
-                    : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
-                }`}
-              >
-                {label}
-              </button>
-            )
-          })}
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter by import country"
+            value={countryFilter}
+            onChange={(e) => setCountryFilter(e.target.value)}
+            className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 focus:border-neutral-400 focus:outline-none"
+          >
+            <option value="ALL">All Countries</option>
+            {countries.map((country) => (
+              <option key={country} value={country}>
+                {country}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center gap-1.5">
+            {(['ALL', 'AVAILABLE', 'OUT_OF_STOCK'] as const).map((status) => {
+              const active = statusFilter === status
+              const label =
+                status === 'ALL'
+                  ? 'All'
+                  : status === 'AVAILABLE'
+                    ? 'Available'
+                    : 'Out of stock'
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setStatusFilter(status)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${active
+                      ? 'bg-neutral-900 text-white'
+                      : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+                    }`}
+                >
+                  {label}
+                </button>
+              )
+            })}
+          </div>
         </div>
       </div>
 
@@ -243,6 +287,7 @@ export function InventoryView({
                 <tr className="border-b border-neutral-200 bg-neutral-50/70 text-xs font-medium uppercase tracking-wider text-neutral-500">
                   <th className="px-4 py-3">Code</th>
                   <th className="px-4 py-3">Product</th>
+                  <th className="px-4 py-3">Imported From</th>
                   <th className="px-4 py-3 text-right">Unit Price</th>
                   <th className="px-4 py-3 text-right">Quantity</th>
                   <th className="px-4 py-3">Status</th>
@@ -261,6 +306,9 @@ export function InventoryView({
                     </td>
                     <td className="px-4 py-3 font-medium text-neutral-900">
                       {item.productName}
+                    </td>
+                    <td className="px-4 py-3 text-neutral-700 whitespace-nowrap">
+                      {item.country}
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums text-neutral-800 whitespace-nowrap">
                       {formatMoney(item.price)}
@@ -357,6 +405,32 @@ export function InventoryView({
               placeholder="e.g. Surgical Scalpel No. 10"
               className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none"
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="inv-country"
+              className="block text-xs font-medium text-neutral-700"
+            >
+              Imported From (Country)
+            </label>
+            <input
+              id="inv-country"
+              type="text"
+              list="import-country-options"
+              required
+              value={form.country}
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, country: e.target.value }))
+              }
+              placeholder="e.g. Germany, India, China"
+              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none"
+            />
+            <datalist id="import-country-options">
+              {SUGGESTED_COUNTRIES.map((country) => (
+                <option key={country} value={country} />
+              ))}
+            </datalist>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

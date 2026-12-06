@@ -1,17 +1,24 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { CountryAnalysis } from '../components/CountryAnalysis'
 import { OverviewCards } from '../components/OverviewCards'
 import { StatusBadge } from '../components/StatusBadge'
 import { formatDate, formatMoney, formatNumber } from '../lib/format'
-import type { InventoryItem, Invoice } from '../types/api'
+import type { CountryAnalytics, InventoryItem, Invoice } from '../types/api'
 
 interface HomePageProps {
   inventory: InventoryItem[]
   invoices: Invoice[]
+  countryAnalytics: CountryAnalytics[]
   loading: boolean
 }
 
-export function HomePage({ inventory, invoices, loading }: HomePageProps) {
+export function HomePage({
+  inventory,
+  invoices,
+  countryAnalytics,
+  loading,
+}: HomePageProps) {
   const lowOrOutOfStock = useMemo(
     () =>
       inventory
@@ -30,7 +37,8 @@ export function HomePage({ inventory, invoices, loading }: HomePageProps) {
             Overview
           </h2>
           <p className="text-sm text-neutral-500">
-            Summary of inventory stock, valuation, and billing activity.
+            Summary of inventory stock, import countries, valuation, and billing
+            activity.
           </p>
         </div>
 
@@ -51,6 +59,8 @@ export function HomePage({ inventory, invoices, loading }: HomePageProps) {
       </div>
 
       <OverviewCards inventory={inventory} invoices={invoices} />
+
+      <CountryAnalysis analytics={countryAnalytics} loading={loading} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-xl border border-neutral-200 bg-white overflow-hidden">
@@ -88,7 +98,8 @@ export function HomePage({ inventory, invoices, loading }: HomePageProps) {
                       {item.productName}
                     </p>
                     <p className="font-mono text-xs text-neutral-500">
-                      {item.code} · {formatNumber(item.quantity)} left
+                      {item.code} · {item.country} ·{' '}
+                      {formatNumber(item.quantity)} left
                     </p>
                   </div>
                   <StatusBadge status={item.status} />
@@ -147,4 +158,3 @@ export function HomePage({ inventory, invoices, loading }: HomePageProps) {
     </section>
   )
 }
-

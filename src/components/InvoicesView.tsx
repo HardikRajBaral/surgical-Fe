@@ -86,6 +86,18 @@ export function InvoicesView({
     ? selectedPickerProduct.quantity -
       (cartQtyByInventoryId.get(selectedPickerProduct.id) ?? 0)
     : 0
+  const parsedPickerQty = Number(pickerQuantity)
+  const pickerExceedsStock = Boolean(
+    selectedPickerProduct &&
+      pickerQuantity.trim() !== '' &&
+      Number.isFinite(parsedPickerQty) &&
+      parsedPickerQty > selectedPickerRemaining,
+  )
+  const hasOverstockInCart = draftItems.some((row) => {
+    const product = inventoryById.get(row.inventoryId)
+    const qty = Number(row.quantity)
+    return Boolean(product && Number.isFinite(qty) && qty > product.quantity)
+  })
 
   const filteredInvoices = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -585,17 +597,19 @@ export function InvoicesView({
                 <input
                   type="number"
                   min={1}
-                  max={
-                    selectedPickerRemaining > 0
-                      ? selectedPickerRemaining
-                      : undefined
-                  }
                   step={1}
                   disabled={!selectedPickerProduct}
                   value={pickerQuantity}
-                  onChange={(e) => setPickerQuantity(e.target.value)}
+                  onChange={(e) => {
+                    setPickerQuantity(e.target.value)
+                    setFormError(null)
+                  }}
                   aria-label="Quantity to add"
-                  className="w-20 rounded-md border border-neutral-300 bg-white px-2.5 py-2 text-center font-mono tabular-nums text-sm text-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-400 focus:border-neutral-900 focus:outline-none"
+                  className={`w-20 rounded-md border bg-white px-2.5 py-2 text-center font-mono tabular-nums text-sm disabled:bg-neutral-100 disabled:text-neutral-400 focus:outline-none ${
+                    pickerExceedsStock
+                      ? 'border-rose-400 text-rose-700 focus:border-rose-600'
+                      : 'border-neutral-300 text-neutral-900 focus:border-neutral-900'
+                  }`}
                 />
 
                 <button
@@ -610,6 +624,14 @@ export function InvoicesView({
                 </button>
               </div>
             </div>
+
+            {pickerExceedsStock && selectedPickerProduct && (
+              <p role="alert" className="text-xs font-medium text-rose-700">
+                Insufficient stock for &ldquo;{selectedPickerProduct.productName}
+                &rdquo;: only {formatNumber(selectedPickerRemaining)} remaining
+                to add.
+              </p>
+            )}
           </div>
 
           <div className="space-y-2.5">
@@ -639,6 +661,11 @@ export function InvoicesView({
                   const selectedProduct = inventoryById.get(row.inventoryId)
                   const qtyNum = Number(row.quantity)
                   const maxStock = selectedProduct?.quantity ?? 1
+                  const exceedsStock = Boolean(
+                    selectedProduct &&
+                      Number.isFinite(qtyNum) &&
+                      qtyNum > maxStock,
+                  )
                   const lineTotal =
                     selectedProduct && Number.isFinite(qtyNum) && qtyNum > 0
                       ? round2(selectedProduct.price * qtyNum)
@@ -647,7 +674,11 @@ export function InvoicesView({
                   return (
                     <div
                       key={row.key}
-                      className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-neutral-200 bg-neutral-50/70 px-3 py-2.5"
+                      className={`flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg border px-3 py-2.5 ${
+                        exceedsStock
+                          ? 'border-rose-300 bg-rose-50/70'
+                          : 'border-neutral-200 bg-neutral-50/70'
+                      }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
@@ -666,6 +697,15 @@ export function InvoicesView({
                           </span>{' '}
                           each · {formatNumber(maxStock)} in stock
                         </p>
+                        {exceedsStock && (
+                          <p
+                            role="alert"
+                            className="mt-1 text-xs font-medium text-rose-700"
+                          >
+                            Requested {formatNumber(qtyNum)} exceeds available
+                            stock ({formatNumber(maxStock)} in stock).
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex items-center justify-between sm:justify-end gap-3">
@@ -684,14 +724,18 @@ export function InvoicesView({
                           <input
                             type="number"
                             min={1}
-                            max={maxStock}
                             step={1}
                             value={row.quantity}
-                            onChange={(e) =>
+                            onChange={(e) => {
                               updateDraftQuantity(row.key, e.target.value)
-                            }
+                              setFormError(null)
+                            }}
                             aria-label="Quantity"
-                            className="w-12 border-x border-neutral-200 bg-white py-1 text-center font-mono tabular-nums text-xs text-neutral-900 focus:outline-none"
+                            className={`w-12 border-x border-neutral-200 bg-white py-1 text-center font-mono tabular-nums text-xs focus:outline-none ${
+                              exceedsStock
+                                ? 'text-rose-700 font-semibold'
+                                : 'text-neutral-900'
+                            }`}
                           />
                           <button
                             type="button"
@@ -757,7 +801,9 @@ export function InvoicesView({
             </button>
             <button
               type="submit"
-              disabled={submitting || draftItems.length === 0}
+              disabled={
+                submitting || draftItems.length === 0 || hasOverstockInCart
+              }
               className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               {submitting ? 'Creating...' : 'Issue Invoice'}
