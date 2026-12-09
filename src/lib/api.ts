@@ -78,8 +78,21 @@ export const healthApi = {
   check: () => request<HealthResponse>('/health'),
 }
 
+export interface InventoryListParams {
+  search?: string
+  status?: InventoryItem['status']
+  country?: string
+}
+
 export const inventoryApi = {
-  list: () => request<InventoryItem[]>('/api/v1/inventory'),
+  list: (params?: InventoryListParams) => {
+    const query = new URLSearchParams()
+    if (params?.search?.trim()) query.set('search', params.search.trim())
+    if (params?.status) query.set('status', params.status)
+    if (params?.country?.trim()) query.set('country', params.country.trim())
+    const qs = query.toString()
+    return request<InventoryItem[]>(`/api/v1/inventory${qs ? `?${qs}` : ''}`)
+  },
   countryAnalytics: () =>
     request<CountryAnalytics[]>('/api/v1/inventory/analytics/countries'),
   get: (id: string) => request<InventoryItem>(`/api/v1/inventory/${id}`),

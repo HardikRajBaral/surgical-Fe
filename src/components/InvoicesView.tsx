@@ -47,6 +47,7 @@ export function InvoicesView({
   const [customerName, setCustomerName] = useState('')
   const [vatNumber, setVatNumber] = useState('')
   const [vatRate, setVatRate] = useState('13')
+  const [pickerSearch, setPickerSearch] = useState('')
   const [pickerInventoryId, setPickerInventoryId] = useState('')
   const [pickerQuantity, setPickerQuantity] = useState('1')
   const [draftItems, setDraftItems] = useState<DraftLineItem[]>([])
@@ -67,6 +68,17 @@ export function InvoicesView({
     () => inventory.filter((item) => item.quantity > 0),
     [inventory],
   )
+
+  const matchingInStockItems = useMemo(() => {
+    const query = pickerSearch.trim().toLowerCase()
+    if (!query) return inStockItems
+    return inStockItems.filter(
+      (item) =>
+        item.productName.toLowerCase().includes(query) ||
+        item.code.toLowerCase().includes(query) ||
+        (item.country ?? '').toLowerCase().includes(query),
+    )
+  }, [inStockItems, pickerSearch])
 
   const cartQtyByInventoryId = useMemo(() => {
     const map = new Map<string, number>()
@@ -135,6 +147,7 @@ export function InvoicesView({
     setCustomerName('')
     setVatNumber('')
     setVatRate('13')
+    setPickerSearch('')
     setPickerInventoryId('')
     setPickerQuantity('1')
     setDraftItems([])
@@ -187,6 +200,7 @@ export function InvoicesView({
       ]
     })
 
+    setPickerSearch('')
     setPickerInventoryId('')
     setPickerQuantity('1')
   }
@@ -556,12 +570,40 @@ export function InvoicesView({
           </div>
 
           <div className="space-y-2.5">
-            <label
-              htmlFor="inv-product-picker"
-              className="block text-xs font-semibold uppercase tracking-wider text-neutral-500"
-            >
-              Add Product
-            </label>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <label
+                htmlFor="inv-product-picker"
+                className="block text-xs font-semibold uppercase tracking-wider text-neutral-500"
+              >
+                Add Product
+              </label>
+              <input
+                type="search"
+                value={pickerSearch}
+                onChange={(e) => {
+                  setPickerSearch(e.target.value)
+                  if (
+                    pickerInventoryId &&
+                    !inStockItems
+                      .filter((item) => {
+                        const q = e.target.value.trim().toLowerCase()
+                        return (
+                          !q ||
+                          item.productName.toLowerCase().includes(q) ||
+                          item.code.toLowerCase().includes(q) ||
+                          (item.country ?? '').toLowerCase().includes(q)
+                        )
+                      })
+                      .some((item) => item.id === pickerInventoryId)
+                  ) {
+                    setPickerInventoryId('')
+                  }
+                }}
+                placeholder="Search inventory by name, code, or country..."
+                aria-label="Search inventory products to add"
+                className="w-full sm:w-72 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none"
+              />
+            </div>
 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center rounded-lg border border-neutral-200 bg-neutral-50/70 p-2.5">
               <div className="flex-1">
@@ -575,8 +617,14 @@ export function InvoicesView({
                   }}
                   className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
                 >
-                  <option value="">Select a product to add...</option>
-                  {inStockItems.map((item) => {
+                  <option value="">
+                    {matchingInStockItems.length === 0
+                      ? 'No matching products in stock'
+                      : pickerSearch.trim()
+                        ? `Select from ${matchingInStockItems.length} matching products...`
+                        : 'Select a product to add...'}
+                  </option>
+                  {matchingInStockItems.map((item) => {
                     const inCart = cartQtyByInventoryId.get(item.id) ?? 0
                     const remaining = item.quantity - inCart
                     return (

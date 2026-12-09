@@ -42,6 +42,8 @@ const SUGGESTED_COUNTRIES = [
   'Singapore',
 ]
 
+const OTHER_COUNTRY_VALUE = '__OTHER__'
+
 export function InventoryView({
   items,
   loading,
@@ -56,6 +58,7 @@ export function InventoryView({
   const [formModalOpen, setFormModalOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null)
   const [form, setForm] = useState<InventoryFormState>(EMPTY_FORM)
+  const [useCustomCountry, setUseCustomCountry] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<unknown>(null)
 
@@ -81,28 +84,43 @@ export function InventoryView({
       return (
         item.productName.toLowerCase().includes(query) ||
         item.code.toLowerCase().includes(query) ||
-        item.country.toLowerCase().includes(query)
+        (item.country ?? '').toLowerCase().includes(query)
       )
     })
   }, [items, search, statusFilter, countryFilter])
 
+  const hasActiveFilters =
+    search.trim() !== '' ||
+    countryFilter !== 'ALL' ||
+    statusFilter !== 'ALL'
+
+  function resetFilters() {
+    setSearch('')
+    setCountryFilter('ALL')
+    setStatusFilter('ALL')
+  }
+
   function openCreateModal() {
     setEditingItem(null)
     setForm(EMPTY_FORM)
+    setUseCustomCountry(false)
     setFormError(null)
     setFormModalOpen(true)
   }
 
   function openEditModal(item: InventoryItem) {
+    const existingCountry = item.country ?? ''
+    const isPreset = SUGGESTED_COUNTRIES.includes(existingCountry)
     setEditingItem(item)
     setForm({
       code: item.code,
       productName: item.productName,
-      country: item.country ?? '',
+      country: existingCountry,
       quantity: String(item.quantity),
       price: String(item.price),
       status: item.status,
     })
+    setUseCustomCountry(existingCountry !== '' && !isPreset)
     setFormError(null)
     setFormModalOpen(true)
   }
@@ -209,57 +227,94 @@ export function InventoryView({
         </button>
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-neutral-200 bg-white p-3">
-        <div className="relative flex-1">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by product name, code, or country..."
-            className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-400 focus:bg-white focus:outline-none"
-          />
-        </div>
+      <div className="space-y-2">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-neutral-200 bg-white p-3">
+          <div className="relative flex-1">
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search products by name, code, or country..."
+              aria-label="Search inventory products"
+              className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 pr-8 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-400 focus:bg-white focus:outline-none"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-1 text-xs text-neutral-400 hover:text-neutral-700 cursor-pointer"
+              >
+                ✕
+              </button>
+            )}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Filter by import country"
-            value={countryFilter}
-            onChange={(e) => setCountryFilter(e.target.value)}
-            className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 focus:border-neutral-400 focus:outline-none"
-          >
-            <option value="ALL">All Countries</option>
-            {countries.map((country) => (
-              <option key={country} value={country}>
-                {country}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter by import country"
+              value={countryFilter}
+              onChange={(e) => setCountryFilter(e.target.value)}
+              className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 focus:border-neutral-400 focus:outline-none"
+            >
+              <option value="ALL">All Countries</option>
+              {countries.map((country) => (
+                <option key={country} value={country}>
+                  {country}
+                </option>
+              ))}
+            </select>
 
-          <div className="flex items-center gap-1.5">
-            {(['ALL', 'AVAILABLE', 'OUT_OF_STOCK'] as const).map((status) => {
-              const active = statusFilter === status
-              const label =
-                status === 'ALL'
-                  ? 'All'
-                  : status === 'AVAILABLE'
-                    ? 'Available'
-                    : 'Out of stock'
-              return (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => setStatusFilter(status)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${active
-                      ? 'bg-neutral-900 text-white'
-                      : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+            <div className="flex items-center gap-1.5">
+              {(['ALL', 'AVAILABLE', 'OUT_OF_STOCK'] as const).map((status) => {
+                const active = statusFilter === status
+                const label =
+                  status === 'ALL'
+                    ? 'All'
+                    : status === 'AVAILABLE'
+                      ? 'Available'
+                      : 'Out of stock'
+                return (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setStatusFilter(status)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-neutral-900 text-white'
+                        : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
                     }`}
-                >
-                  {label}
-                </button>
-              )
-            })}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
           </div>
         </div>
+
+        {hasActiveFilters && (
+          <div className="flex items-center justify-between px-1 text-xs text-neutral-500">
+            <span>
+              Showing{' '}
+              <span className="font-mono font-medium text-neutral-800">
+                {formatNumber(filteredItems.length)}
+              </span>{' '}
+              of{' '}
+              <span className="font-mono font-medium text-neutral-800">
+                {formatNumber(items.length)}
+              </span>{' '}
+              products
+            </span>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="font-medium text-neutral-700 hover:text-neutral-900 underline underline-offset-2 cursor-pointer"
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
@@ -277,8 +332,19 @@ export function InventoryView({
             <p className="text-xs text-neutral-500">
               {items.length === 0
                 ? 'Add your first surgical product to start tracking stock and billing.'
-                : 'Try adjusting your search query or status filter.'}
+                : 'Try adjusting your search query or filters.'}
             </p>
+            {items.length > 0 && hasActiveFilters && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+                >
+                  Reset filters
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -414,23 +480,55 @@ export function InventoryView({
             >
               Imported From (Country)
             </label>
-            <input
+            <select
               id="inv-country"
-              type="text"
-              list="import-country-options"
-              required
-              value={form.country}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, country: e.target.value }))
+              required={!useCustomCountry}
+              value={
+                useCustomCountry
+                  ? OTHER_COUNTRY_VALUE
+                  : SUGGESTED_COUNTRIES.includes(form.country)
+                    ? form.country
+                    : ''
               }
-              placeholder="e.g. Germany, India, China"
-              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none"
-            />
-            <datalist id="import-country-options">
+              onChange={(e) => {
+                const value = e.target.value
+                if (value === OTHER_COUNTRY_VALUE) {
+                  setUseCustomCountry(true)
+                  setForm((prev) => ({
+                    ...prev,
+                    country: SUGGESTED_COUNTRIES.includes(prev.country)
+                      ? ''
+                      : prev.country,
+                  }))
+                } else {
+                  setUseCustomCountry(false)
+                  setForm((prev) => ({ ...prev, country: value }))
+                }
+              }}
+              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
+            >
+              <option value="">Select import country...</option>
               {SUGGESTED_COUNTRIES.map((country) => (
-                <option key={country} value={country} />
+                <option key={country} value={country}>
+                  {country}
+                </option>
               ))}
-            </datalist>
+              <option value={OTHER_COUNTRY_VALUE}>Other (enter manually)</option>
+            </select>
+
+            {useCustomCountry && (
+              <input
+                type="text"
+                required
+                value={form.country}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, country: e.target.value }))
+                }
+                placeholder="Enter country name..."
+                aria-label="Custom import country"
+                className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none"
+              />
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
