@@ -86,7 +86,10 @@ export function DashboardLayout() {
     }
   }, [fetchDashboardData])
 
-  const isHealthy = health?.status === 'ok'
+  // The dedicated /health probe can be blocked by browser extensions/ad
+  // blockers, so fall back to "the data requests succeeded" for the indicator.
+  const apiReachable = !loading && !error
+  const isHealthy = health?.status === 'ok' || (health === null && apiReachable)
 
   return (
     <div className="min-h-screen bg-neutral-50 text-neutral-900">
@@ -161,7 +164,9 @@ export function DashboardLayout() {
                   }`}
                 />
                 {isHealthy
-                  ? `API OK · ${health.checks.database.latencyMs}ms`
+                  ? health
+                    ? `API OK · ${health.checks.database.latencyMs}ms`
+                    : 'API OK'
                   : 'API Offline'}
               </span>
 
