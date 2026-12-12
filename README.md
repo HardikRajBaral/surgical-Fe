@@ -1,32 +1,43 @@
-# React + TypeScript + Vite
+# surgical-fe
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React 19 + TypeScript + Vite + Tailwind frontend for the Surgical ERP.
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+The Vite dev server proxies `/api` and `/health` to the backend at
+`http://localhost:4000` (see `vite.config.ts`), so **surgical-BE must be
+running**.
+
+## Authentication
+
+- `/login` is the only public page; everything else is protected.
+- Access + refresh tokens are stored in `localStorage`.
+- `src/lib/api.ts` attaches the access token and transparently refreshes it
+  once on `401` before replaying the request.
+- A failed refresh clears the session and redirects to `/login`.
+
+## Scripts
+
+| Script            | Description                    |
+| ----------------- | ------------------------------ |
+| `npm run dev`     | Start the Vite dev server      |
+| `npm run build`   | Type-check and build to `dist/`|
+| `npm run preview` | Preview the production build   |
+| `npm run lint`    | Run Oxlint                     |
+
+## Deploy to Vercel
+
+1. Import `HardikRajBaral/surgical-Fe` in Vercel.
+2. Framework preset: **Vite**. Build: `npm run build`. Output: `dist`.
+3. Set `VITE_API_BASE_URL` to the deployed backend origin, e.g.
+   `https://surgical-be.onrender.com` (no trailing slash).
+4. Deploy.
+
+`vercel.json` rewrites all routes to `index.html`, so deep links such as
+`/login` and `/inventory` work. If you use a custom domain, update
+`VITE_API_BASE_URL` and the backend's `CORS_ORIGIN` to match.
