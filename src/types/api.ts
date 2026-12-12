@@ -105,3 +105,19 @@ export interface ApiErrorBody {
   requestId?: string
 }
 
+export interface AuthUser {
+  id: string
+  username: string
+}
+
+export interface AuthTokens {
+  accessToken: string
+  accessTokenExpiresAt: string
+  refreshToken: string
+  refreshTokenExpiresAt: string
+}
+
+export interface LoginResponse extends AuthTokens {
+  user: AuthUser
+}
+

@@ -1,14 +1,24 @@
 import type {
   ApiErrorBody,
+  AuthTokens,
+  AuthUser,
   CountryAnalytics,
   CreateInventoryInput,
   CreateInvoiceInput,
   HealthResponse,
   InventoryItem,
   Invoice,
+  LoginResponse,
   UpdateInventoryInput,
   ValidationIssueDetail,
 } from '../types/api'
+import {
+  broadcastLogout,
+  clearTokens,
+  getAccessToken,
+  getRefreshToken,
+  saveTokens,
+} from './token-store'
 
 const rawBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
 const API_BASE = rawBaseUrl.replace(/\/+$/, '')
@@ -33,23 +43,107 @@ export class ApiClientError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const url = `${API_BASE}${path}`
-  const headers = new Headers(init?.headers)
+interface RequestOptions {
+  /** Do not attach the access token (login/refresh endpoints). */
+  skipAuth?: boolean
+  /** Do not attempt a token refresh on 401. */
+  skipRefresh?: boolean
+}
 
-  if (init?.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json')
+let refreshInFlight: Promise<AuthTokens | null> | null = null
+
+/**
+ * Exchanges the stored refresh token for a new access/refresh pair.
+ * Concurrent 401s share one refresh request.
+ */
+async function refreshTokens(): Promise<AuthTokens | null> {
+  const refreshToken = getRefreshToken()
+  if (!refreshToken) return null
+
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const tokens = await request<AuthTokens>(
+          '/api/v1/auth/refresh',
+          {
+            method: 'POST',
+            body: JSON.stringify({ refreshToken }),
+          },
+          { skipAuth: true, skipRefresh: true },
+        )
+        saveTokens(tokens)
+        return tokens
+      } catch {
+        clearTokens()
+        broadcastLogout()
+        return null
+      } finally {
+        refreshInFlight = null
+      }
+    })()
+  }
+
+  return refreshInFlight
+}
+
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  options: RequestOptions = {},
+): Promise<T> {
+  const url = `${API_BASE}${path}`
+
+  const send = (): Promise<Response> => {
+    const headers = new Headers(init?.headers)
+
+    if (init?.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json')
+    }
+
+    if (!options.skipAuth) {
+      const token = getAccessToken()
+      if (token) headers.set('Authorization', `Bearer ${token}`)
+    }
+
+    return fetch(url, { ...init, headers })
   }
 
   let response: Response
   try {
-    response = await fetch(url, { ...init, headers })
+    response = await send()
   } catch {
     throw new ApiClientError(
       0,
       'Unable to reach the backend server. Ensure surgical-BE is running on port 4000.',
       'NETWORK_ERROR',
     )
+  }
+
+  // Access token expired: refresh once, then replay the request.
+  if (
+    response.status === 401 &&
+    !options.skipAuth &&
+    !options.skipRefresh &&
+    getRefreshToken()
+  ) {
+    const tokens = await refreshTokens()
+    if (tokens) {
+      try {
+        response = await send()
+      } catch {
+        throw new ApiClientError(
+          0,
+          'Unable to reach the backend server. Ensure surgical-BE is running on port 4000.',
+          'NETWORK_ERROR',
+        )
+      }
+    }
+  }
+
+  // Still unauthorized: the session is dead, send the user back to login.
+  if (response.status === 401 && !options.skipAuth) {
+    clearTokens()
+    broadcastLogout()
   }
 
   if (response.status === 204) {
@@ -74,8 +168,36 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T
 }
 
+export const authApi = {
+  login: (input: { username: string; password: string }) =>
+    request<LoginResponse>(
+      '/api/v1/auth/login',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { skipAuth: true, skipRefresh: true },
+    ),
+  me: () => request<AuthUser>('/api/v1/auth/me'),
+  logout: (refreshToken: string) =>
+    request<void>(
+      '/api/v1/auth/logout',
+      {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken }),
+      },
+      { skipAuth: true, skipRefresh: true },
+    ),
+  logoutAll: () =>
+    request<void>('/api/v1/auth/logout-all', { method: 'POST' }),
+}
+
 export const healthApi = {
-  check: () => request<HealthResponse>('/health'),
+  check: () =>
+    request<HealthResponse>('/health', undefined, {
+      skipAuth: true,
+      skipRefresh: true,
+    }),
 }
 
 export interface InventoryListParams {
@@ -125,4 +247,3 @@ export const invoiceApi = {
       method: 'DELETE',
     }),
 }
-
