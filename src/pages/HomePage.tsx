@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { BuyerTypeAnalysis } from '../components/BuyerTypeAnalysis'
 import { CountryAnalysis } from '../components/CountryAnalysis'
 import { OverviewCards } from '../components/OverviewCards'
 import { StatusBadge } from '../components/StatusBadge'
@@ -59,6 +60,8 @@ export function HomePage({
       </div>
 
       <OverviewCards inventory={inventory} invoices={invoices} />
+
+      <BuyerTypeAnalysis invoices={invoices} loading={loading} />
 
       <CountryAnalysis analytics={countryAnalytics} loading={loading} />
 

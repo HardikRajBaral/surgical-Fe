@@ -180,7 +180,7 @@
 
 .invoice-buyer-table th,
 .invoice-buyer-table td {
-  padding: 1.15mm 2mm;
+  padding: 0.95mm 2mm;
   border: 0.5pt solid var(--invoice-line);
   font-size: 9.5pt;
   text-align: left;
@@ -241,25 +241,37 @@
   white-space: nowrap;
 }
 
-.invoice-total-label {
-  background: #eaf1fb;
+.invoice-totals {
+  width: 68mm;
+  margin: 3mm 0 0 auto;
+  font-size: 9.5pt;
+}
+
+.invoice-totals-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8mm;
+  padding: 0.9mm 0;
+}
+
+.invoice-totals-label {
   font-weight: 700;
   text-align: right;
   white-space: nowrap;
 }
 
-.invoice-total-value {
-  background: #eaf1fb;
-  font-weight: 700;
+.invoice-totals-value {
+  min-width: 30mm;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
 }
 
-.invoice-grand-total .invoice-total-label,
-.invoice-grand-total .invoice-total-value {
-  background: #d7e4f7;
-  border-top: 1.2pt solid var(--invoice-blue);
-  border-bottom: 1.2pt solid var(--invoice-blue);
+.invoice-totals-grand {
   color: var(--invoice-blue);
   font-size: 10.5pt;
+  font-weight: 700;
 }
 
 .invoice-words {
@@ -295,7 +307,7 @@
   display: flex;
   justify-content: space-between;
   gap: 20mm;
-  margin-top: 6mm;
+  margin-top: 3mm;
   font-size: 9.5pt;
 }
 

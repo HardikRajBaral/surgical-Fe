@@ -6,6 +6,7 @@ import {
   formatNumber,
   round2,
 } from '../lib/format'
+import { CUSTOMER_TYPES, type CustomerType } from '../lib/customerTypes'
 import type { CreateInvoiceInput, InventoryItem, Invoice } from '../types/api'
 import { ErrorBanner } from './ErrorBanner'
 import { InvoicePrintSheet } from './InvoicePrintSheet'
@@ -46,6 +47,7 @@ export function InvoicesView({
   const [companyName, setCompanyName] = useState('')
   const [customerName, setCustomerName] = useState('')
   const [customerAddress, setCustomerAddress] = useState('')
+  const [customerType, setCustomerType] = useState<CustomerType>('Retailer')
   const [vatNumber, setVatNumber] = useState('')
   const [vatRate, setVatRate] = useState('13')
   const [pickerSearch, setPickerSearch] = useState('')
@@ -120,7 +122,8 @@ export function InvoicesView({
         inv.invoiceNumber.toLowerCase().includes(query) ||
         inv.companyName.toLowerCase().includes(query) ||
         inv.customerName.toLowerCase().includes(query) ||
-        (inv.vatNumber ?? '').toLowerCase().includes(query),
+        (inv.vatNumber ?? '').toLowerCase().includes(query) ||
+        (inv.customerType ?? '').toLowerCase().includes(query),
     )
   }, [invoices, search])
 
@@ -147,6 +150,7 @@ export function InvoicesView({
     setCompanyName('')
     setCustomerName('')
     setCustomerAddress('')
+    setCustomerType('Retailer')
     setVatNumber('')
     setVatRate('13')
     setPickerSearch('')
@@ -296,6 +300,7 @@ export function InvoicesView({
       companyName: companyName.trim(),
       customerName: customerName.trim(),
       customerAddress: customerAddress.trim() || undefined,
+      customerType,
       vatNumber: vatNumber.trim() || undefined,
       vatRate: vatRate.trim() === '' ? undefined : parsedVat,
       items: parsedItems,
@@ -418,6 +423,7 @@ export function InvoicesView({
                         {inv.companyName}
                       </div>
                       <div className="text-xs text-neutral-500">
+                        {inv.customerType ? `${inv.customerType} · ` : ''}
                         {inv.customerName}
                         {inv.vatNumber ? ` · VAT ${inv.vatNumber}` : ''}
                       </div>
@@ -571,7 +577,28 @@ export function InvoicesView({
               />
             </div>
 
-            <div className="space-y-1.5 sm:col-span-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="inv-type"
+                className="block text-xs font-medium text-neutral-700"
+              >
+                Buyer Type
+              </label>
+              <select
+                id="inv-type"
+                value={customerType}
+                onChange={(e) => setCustomerType(e.target.value as CustomerType)}
+                className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
+              >
+                {CUSTOMER_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
               <label
                 htmlFor="inv-vat-num"
                 className="block text-xs font-medium text-neutral-700"

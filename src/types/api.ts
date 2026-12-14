@@ -1,3 +1,5 @@
+import type { CustomerType } from '../lib/customerTypes'
+
 export type InventoryStatus = 'AVAILABLE' | 'OUT_OF_STOCK'
 
 export interface InventoryItem {
@@ -51,6 +53,7 @@ export interface Invoice {
   companyName: string
   customerName: string
   customerAddress: string | null
+  customerType: string | null
   subtotal: number
   vatRate: number
   vatAmount: number
@@ -75,6 +78,7 @@ export interface CreateInvoiceInput {
   companyName: string
   vatNumber?: string
   customerAddress?: string
+  customerType?: CustomerType
   vatRate?: number
   items: CreateInvoiceItemInput[]
 }

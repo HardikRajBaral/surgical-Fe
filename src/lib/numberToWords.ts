@@ -89,9 +89,10 @@ export function numberToWords(value: number): string {
 }
 
 /**
- * Formats an NPR amount as words, including paise when present.
- * Example: 351555.44 -> "Rupees Three Lakh Fifty One Thousand Five Hundred
- * Fifty Five and Forty Four Paise Only".
+ * Formats an amount as words without a currency prefix/suffix.
+ * Example: 351555.44 -> "Three Lakh Fifty One Thousand Five Hundred Fifty Five
+ * and Forty Four Paise Only/-"; 11187 -> "Eleven Thousand One Hundred Eighty
+ * Seven Only/-".
  */
 export function amountInWords(amount: number): string {
   if (!Number.isFinite(amount) || amount < 0) {
@@ -102,9 +103,9 @@ export function amountInWords(amount: number): string {
   const rupees = Math.floor(rounded)
   const paise = Math.round((rounded - rupees) * 100)
 
-  const rupeesPart = `Rupees ${numberToWords(rupees)}`
+  const rupeesPart = numberToWords(rupees)
   const paisePart =
     paise > 0 ? ` and ${numberToWords(paise)} Paise` : ''
 
-  return `${rupeesPart}${paisePart} Only`
+  return `${rupeesPart}${paisePart} Only/-`
 }

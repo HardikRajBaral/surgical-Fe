@@ -63,6 +63,10 @@ export function InvoicePrintSheet({ invoice }: InvoicePrintSheetProps) {
               <td>{invoice.companyName}</td>
             </tr>
             <tr>
+              <th scope="row">Buyer Type:</th>
+              <td>{invoice.customerType || 'Unspecified'}</td>
+            </tr>
+            <tr>
               <th scope="row">Address:</th>
               <td>{invoice.customerAddress || '\u00A0'}</td>
             </tr>
@@ -124,32 +128,30 @@ export function InvoicePrintSheet({ invoice }: InvoicePrintSheetProps) {
             </tr>
           ))}
         </tbody>
-        <tfoot>
-          <tr>
-            <td colSpan={3} className="invoice-total-spacer" />
-            <td className="invoice-total-label">SUB-TOTAL:</td>
-            <td className="invoice-number invoice-total-value">
-              {formatAmount(invoice.subtotal)}
-            </td>
-          </tr>
-          <tr>
-            <td colSpan={3} className="invoice-total-spacer" />
-            <td className="invoice-total-label">
-              VAT ({invoice.vatRate}%):
-            </td>
-            <td className="invoice-number invoice-total-value">
-              {formatAmount(invoice.vatAmount)}
-            </td>
-          </tr>
-          <tr className="invoice-grand-total">
-            <td colSpan={3} className="invoice-total-spacer" />
-            <td className="invoice-total-label">GRAND TOTAL:</td>
-            <td className="invoice-number invoice-total-value">
-              {formatAmount(invoice.totalAmount)}
-            </td>
-          </tr>
-        </tfoot>
       </table>
+
+      <div className="invoice-totals">
+        <div className="invoice-totals-row">
+          <span className="invoice-totals-label">SUB-TOTAL:</span>
+          <span className="invoice-totals-value">
+            {formatAmount(invoice.subtotal)}
+          </span>
+        </div>
+        <div className="invoice-totals-row">
+          <span className="invoice-totals-label">
+            VAT ({invoice.vatRate}%):
+          </span>
+          <span className="invoice-totals-value">
+            {formatAmount(invoice.vatAmount)}
+          </span>
+        </div>
+        <div className="invoice-totals-row invoice-totals-grand">
+          <span className="invoice-totals-label">GRAND TOTAL:</span>
+          <span className="invoice-totals-value">
+            {formatAmount(invoice.totalAmount)}
+          </span>
+        </div>
+      </div>
 
       <div className="invoice-words">
         <p className="invoice-words-label">Amount in Words:</p>
