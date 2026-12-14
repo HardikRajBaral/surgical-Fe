@@ -30,6 +30,12 @@ export function HomePage({
 
   const recentInvoices = useMemo(() => invoices.slice(0, 5), [invoices])
 
+  // Returned invoices stay visible for audit, but must not count as revenue.
+  const billableInvoices = useMemo(
+    () => invoices.filter((invoice) => !invoice.returnedAt),
+    [invoices],
+  )
+
   return (
     <section className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -59,9 +65,9 @@ export function HomePage({
         </div>
       </div>
 
-      <OverviewCards inventory={inventory} invoices={invoices} />
+      <OverviewCards inventory={inventory} invoices={billableInvoices} />
 
-      <BuyerTypeAnalysis invoices={invoices} loading={loading} />
+      <BuyerTypeAnalysis invoices={billableInvoices} loading={loading} />
 
       <CountryAnalysis analytics={countryAnalytics} loading={loading} />
 
@@ -147,6 +153,11 @@ export function HomePage({
                     <p className="text-xs text-neutral-500">
                       <span className="font-mono">{inv.invoiceNumber}</span> ·{' '}
                       {formatDate(inv.createdAt)}
+                      {inv.returnedAt ? (
+                        <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
+                          Returned
+                        </span>
+                      ) : null}
                     </p>
                   </div>
                   <span className="shrink-0 font-mono tabular-nums font-medium text-neutral-900">

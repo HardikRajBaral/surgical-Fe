@@ -1,4 +1,10 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from 'react'
 import { invoiceApi } from '../lib/api'
 import {
   formatDate,
@@ -34,6 +40,16 @@ function suggestInvoiceNumber(existingCount: number): string {
   return `INV-${y}${m}${d}-${seq}`
 }
 
+type InvoiceTab = 'active' | 'trash'
+
+function trashExpiry(trashedAt: string | null, retentionDays: number): string {
+  if (!trashedAt) return '—'
+  const expires = new Date(trashedAt)
+  if (Number.isNaN(expires.getTime())) return '—'
+  expires.setDate(expires.getDate() + retentionDays)
+  return formatDate(expires.toISOString())
+}
+
 export function InvoicesView({
   invoices,
   inventory,
@@ -41,6 +57,13 @@ export function InvoicesView({
   onRefresh,
 }: InvoicesViewProps) {
   const [search, setSearch] = useState('')
+  const [tab, setTab] = useState<InvoiceTab>('active')
+  const [notice, setNotice] = useState('')
+
+  const [trashInvoices, setTrashInvoices] = useState<Invoice[]>([])
+  const [trashRetentionDays, setTrashRetentionDays] = useState(90)
+  const [trashLoading, setTrashLoading] = useState(true)
+  const [trashListError, setTrashListError] = useState<unknown>(null)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [invoiceNumber, setInvoiceNumber] = useState('')
@@ -58,9 +81,52 @@ export function InvoicesView({
   const [formError, setFormError] = useState<unknown>(null)
 
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<Invoice | null>(null)
-  const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState<unknown>(null)
+  const [trashTarget, setTrashTarget] = useState<Invoice | null>(null)
+  const [trashPassword, setTrashPassword] = useState('')
+  const [trashReason, setTrashReason] = useState('')
+  const [trashing, setTrashing] = useState(false)
+  const [trashError, setTrashError] = useState<unknown>(null)
+
+  const [returnTarget, setReturnTarget] = useState<Invoice | null>(null)
+  const [returnReason, setReturnReason] = useState('')
+  const [returning, setReturning] = useState(false)
+  const [returnError, setReturnError] = useState<unknown>(null)
+
+  const loadTrash = useCallback(async () => {
+    setTrashLoading(true)
+    setTrashListError(null)
+    try {
+      const result = await invoiceApi.trash()
+      setTrashInvoices(result.invoices)
+      setTrashRetentionDays(result.retentionDays)
+    } catch (err) {
+      setTrashListError(err)
+    } finally {
+      setTrashLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    invoiceApi
+      .trash()
+      .then((result) => {
+        if (!active) return
+        setTrashInvoices(result.invoices)
+        setTrashRetentionDays(result.retentionDays)
+        setTrashListError(null)
+      })
+      .catch((err) => {
+        if (active) setTrashListError(err)
+      })
+      .finally(() => {
+        if (active) setTrashLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const inventoryById = useMemo(
     () => new Map(inventory.map((item) => [item.id, item])),
@@ -114,10 +180,12 @@ export function InvoicesView({
     return Boolean(product && Number.isFinite(qty) && qty > product.quantity)
   })
 
+  const visibleInvoices = tab === 'active' ? invoices : trashInvoices
+
   const filteredInvoices = useMemo(() => {
     const query = search.trim().toLowerCase()
-    if (!query) return invoices
-    return invoices.filter(
+    if (!query) return visibleInvoices
+    return visibleInvoices.filter(
       (inv) =>
         inv.invoiceNumber.toLowerCase().includes(query) ||
         inv.companyName.toLowerCase().includes(query) ||
@@ -125,7 +193,7 @@ export function InvoicesView({
         (inv.vatNumber ?? '').toLowerCase().includes(query) ||
         (inv.customerType ?? '').toLowerCase().includes(query),
     )
-  }, [invoices, search])
+  }, [visibleInvoices, search])
 
   const draftSummary = useMemo(() => {
     let subtotal = 0
@@ -319,21 +387,85 @@ export function InvoicesView({
     }
   }
 
-  async function handleConfirmDelete() {
-    if (!deleteTarget) return
-    setDeleteError(null)
-    setDeleting(true)
+  function openTrashModal(invoice: Invoice) {
+    setSelectedInvoice(null)
+    setTrashTarget(invoice)
+    setTrashPassword('')
+    setTrashReason('')
+    setTrashError(null)
+  }
+
+  async function handleConfirmTrash(event: FormEvent) {
+    event.preventDefault()
+    if (!trashTarget) return
+    setTrashError(null)
+
+    if (!trashPassword.trim()) {
+      setTrashError(new Error('Enter your login password to move this invoice to Trash.'))
+      return
+    }
+
+    setTrashing(true)
     try {
-      await invoiceApi.remove(deleteTarget.id)
-      if (selectedInvoice?.id === deleteTarget.id) {
-        setSelectedInvoice(null)
-      }
-      setDeleteTarget(null)
+      await invoiceApi.trashInvoice(trashTarget.id, {
+        password: trashPassword,
+        reason: trashReason.trim() || undefined,
+      })
+      setTrashTarget(null)
+      setTrashPassword('')
+      setTrashReason('')
+      setNotice(
+        `Invoice ${trashTarget.invoiceNumber} moved to Trash. It can be restored for ${trashRetentionDays} days.`,
+      )
+      setTab('trash')
+      await Promise.all([onRefresh(), loadTrash()])
+    } catch (err) {
+      setTrashError(err)
+    } finally {
+      setTrashing(false)
+    }
+  }
+
+  async function handleRestore(invoice: Invoice) {
+    setTrashListError(null)
+    setNotice('')
+    try {
+      await invoiceApi.restore(invoice.id)
+      setSelectedInvoice(null)
+      setNotice(`Invoice ${invoice.invoiceNumber} restored to the active list.`)
+      setTab('active')
+      await Promise.all([onRefresh(), loadTrash()])
+    } catch (err) {
+      setTrashListError(err)
+    }
+  }
+
+  function openReturnModal(invoice: Invoice) {
+    setSelectedInvoice(null)
+    setReturnTarget(invoice)
+    setReturnReason('')
+    setReturnError(null)
+  }
+
+  async function handleConfirmReturn(event: FormEvent) {
+    event.preventDefault()
+    if (!returnTarget) return
+    setReturnError(null)
+    setReturning(true)
+    try {
+      await invoiceApi.returnInvoice(returnTarget.id, {
+        reason: returnReason.trim() || undefined,
+      })
+      setNotice(
+        `Invoice ${returnTarget.invoiceNumber} returned. Its item quantities were added back to inventory.`,
+      )
+      setReturnTarget(null)
+      setReturnReason('')
       await onRefresh()
     } catch (err) {
-      setDeleteError(err)
+      setReturnError(err)
     } finally {
-      setDeleting(false)
+      setReturning(false)
     }
   }
 
@@ -364,33 +496,105 @@ export function InvoicesView({
         </button>
       </div>
 
-      <div className="rounded-xl border border-neutral-200 bg-white p-3">
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by invoice number, company, buyer, or VAT number..."
-          className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-400 focus:bg-white focus:outline-none"
-        />
+      {notice && (
+        <div className="flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <p>{notice}</p>
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            className="text-xs font-medium text-emerald-700 hover:text-emerald-900 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="inline-flex rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
+          <button
+            type="button"
+            onClick={() => setTab('active')}
+            className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+              tab === 'active'
+                ? 'bg-white text-neutral-900 shadow-xs'
+                : 'text-neutral-600 hover:text-neutral-900'
+            }`}
+          >
+            Active
+            <span className="ml-1.5 font-mono text-xs text-neutral-400">
+              {invoices.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('trash')}
+            className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+              tab === 'trash'
+                ? 'bg-white text-neutral-900 shadow-xs'
+                : 'text-neutral-600 hover:text-neutral-900'
+            }`}
+          >
+            Trash
+            <span className="ml-1.5 font-mono text-xs text-neutral-400">
+              {trashInvoices.length}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex-1 sm:max-w-md">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={
+              tab === 'active'
+                ? 'Search invoices...'
+                : 'Search Trash...'
+            }
+            className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-400 focus:outline-none"
+          />
+        </div>
       </div>
 
+      {tab === 'trash' && (
+        <p className="text-xs text-neutral-500">
+          Trashed invoices are permanently removed after{' '}
+          <span className="font-medium text-neutral-700">
+            {trashRetentionDays} days
+          </span>
+          . Restore anything you still need before then.
+        </p>
+      )}
+
+      {tab === 'trash' && Boolean(trashListError) && (
+        <ErrorBanner
+          error={trashListError}
+          onDismiss={() => setTrashListError(null)}
+        />
+      )}
+
       <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
-        {loading && invoices.length === 0 ? (
+        {(tab === 'active' ? loading : trashLoading) &&
+        visibleInvoices.length === 0 ? (
           <div className="px-6 py-12 text-center text-sm text-neutral-500">
-            Loading invoices...
+            {tab === 'active' ? 'Loading invoices...' : 'Loading Trash...'}
           </div>
         ) : filteredInvoices.length === 0 ? (
           <div className="px-6 py-12 text-center space-y-2">
             <p className="text-sm font-medium text-neutral-900">
-              {invoices.length === 0
-                ? 'No invoices created yet'
+              {visibleInvoices.length === 0
+                ? tab === 'active'
+                  ? 'No invoices created yet'
+                  : 'Trash is empty'
                 : 'No matching invoices'}
             </p>
             <p className="text-xs text-neutral-500">
-              {invoices.length === 0
-                ? inStockItems.length === 0
-                  ? 'Add inventory items with stock > 0 to create your first invoice.'
-                  : 'Create an invoice to bill a customer and update stock levels.'
+              {visibleInvoices.length === 0
+                ? tab === 'active'
+                  ? inStockItems.length === 0
+                    ? 'Add inventory items with stock > 0 to create your first invoice.'
+                    : 'Create an invoice to bill a customer and update stock levels.'
+                  : 'Deleted invoices will appear here and can be restored during the retention period.'
                 : 'Try a different search term.'}
             </p>
           </div>
@@ -405,7 +609,9 @@ export function InvoicesView({
                   <th className="px-4 py-3 text-right">Subtotal</th>
                   <th className="px-4 py-3 text-right">VAT</th>
                   <th className="px-4 py-3 text-right">Total</th>
-                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3">
+                    {tab === 'active' ? 'Date' : 'Trashed / Expires'}
+                  </th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -413,10 +619,17 @@ export function InvoicesView({
                 {filteredInvoices.map((inv) => (
                   <tr
                     key={inv.id}
-                    className="hover:bg-neutral-50/80 transition-colors"
+                    className={`hover:bg-neutral-50/80 transition-colors ${
+                      inv.returnedAt || inv.trashedAt ? 'opacity-75' : ''
+                    }`}
                   >
                     <td className="px-4 py-3 font-mono text-xs font-medium text-neutral-900 whitespace-nowrap">
-                      {inv.invoiceNumber}
+                      <div>{inv.invoiceNumber}</div>
+                      {inv.returnedAt && !inv.trashedAt && (
+                        <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
+                          Returned
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <div className="font-medium text-neutral-900">
@@ -427,6 +640,12 @@ export function InvoicesView({
                         {inv.customerName}
                         {inv.vatNumber ? ` · VAT ${inv.vatNumber}` : ''}
                       </div>
+                      {tab === 'trash' && inv.trashedBy && (
+                        <div className="mt-0.5 text-[11px] text-neutral-400">
+                          Deleted by {inv.trashedBy}
+                          {inv.trashReason ? ` · ${inv.trashReason}` : ''}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-xs text-neutral-600 whitespace-nowrap">
                       {inv.items.length}{' '}
@@ -445,7 +664,19 @@ export function InvoicesView({
                       {formatMoney(inv.totalAmount)}
                     </td>
                     <td className="px-4 py-3 text-xs text-neutral-500 whitespace-nowrap">
-                      {formatDate(inv.createdAt)}
+                      {tab === 'active' ? (
+                        formatDate(inv.createdAt)
+                      ) : (
+                        <>
+                          <div>
+                            {inv.trashedAt ? formatDate(inv.trashedAt) : '—'}
+                          </div>
+                          <div className="text-[11px] text-neutral-400">
+                            Expires{' '}
+                            {trashExpiry(inv.trashedAt, trashRetentionDays)}
+                          </div>
+                        </>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
                       <button
@@ -455,16 +686,15 @@ export function InvoicesView({
                       >
                         View
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDeleteError(null)
-                          setDeleteTarget(inv)
-                        }}
-                        className="rounded-md border border-neutral-200 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 hover:border-rose-200 cursor-pointer"
-                      >
-                        Delete
-                      </button>
+                      {tab === 'trash' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleRestore(inv)}
+                          className="rounded-md border border-emerald-200 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                        >
+                          Restore
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -917,7 +1147,11 @@ export function InvoicesView({
             : 'Invoice'
         }
         subtitle={
-          'Preview and print the tax invoice. Choose "Save as PDF" in the print dialog to download a copy.'
+          selectedInvoice?.trashedAt
+            ? 'This is a trashed copy. Restore it before the retention period ends if you still need it.'
+            : selectedInvoice?.returnedAt
+              ? 'This invoice has been returned and its stock has been restored.'
+              : 'Preview and print the tax invoice. Choose "Save as PDF" in the print dialog to download a copy.'
         }
         onClose={() => setSelectedInvoice(null)}
         size="xl"
@@ -927,7 +1161,7 @@ export function InvoicesView({
           <div className="space-y-4">
             <InvoicePrintSheet invoice={selectedInvoice} />
 
-            <div className="flex items-center justify-end gap-2 border-t border-neutral-200 pt-3 no-print">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-neutral-200 pt-3 no-print">
               <button
                 type="button"
                 onClick={() => setSelectedInvoice(null)}
@@ -935,6 +1169,33 @@ export function InvoicesView({
               >
                 Close
               </button>
+              {selectedInvoice.trashedAt && (
+                <button
+                  type="button"
+                  onClick={() => void handleRestore(selectedInvoice)}
+                  className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                >
+                  Restore Invoice
+                </button>
+              )}
+              {!selectedInvoice.trashedAt && !selectedInvoice.returnedAt && (
+                <button
+                  type="button"
+                  onClick={() => openReturnModal(selectedInvoice)}
+                  className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 cursor-pointer"
+                >
+                  Return Invoice
+                </button>
+              )}
+              {!selectedInvoice.trashedAt && (
+                <button
+                  type="button"
+                  onClick={() => openTrashModal(selectedInvoice)}
+                  className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
+                >
+                  Move to Trash
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -947,48 +1208,164 @@ export function InvoicesView({
         )}
       </Modal>
 
-      {/* Delete Invoice Confirmation Modal */}
+      {/* Move to Trash (password-protected soft delete) */}
       <Modal
-        open={Boolean(deleteTarget)}
-        title="Delete Invoice"
-        onClose={() => setDeleteTarget(null)}
+        open={Boolean(trashTarget)}
+        title="Move Invoice to Trash"
+        onClose={() => setTrashTarget(null)}
         size="md"
       >
-        <div className="space-y-4">
+        <form onSubmit={handleConfirmTrash} className="space-y-4">
           <ErrorBanner
-            error={deleteError}
-            onDismiss={() => setDeleteError(null)}
+            error={trashError}
+            onDismiss={() => setTrashError(null)}
           />
           <p className="text-sm text-neutral-600">
-            Delete invoice{' '}
+            Move invoice{' '}
             <span className="font-mono font-medium text-neutral-900">
-              {deleteTarget?.invoiceNumber}
+              {trashTarget?.invoiceNumber}
             </span>{' '}
             for{' '}
             <span className="font-medium text-neutral-900">
-              {deleteTarget?.companyName}
-            </span>
-            ? Note that deleting an invoice does not automatically restore
-            deducted inventory stock.
+              {trashTarget?.companyName}
+            </span>{' '}
+            to Trash?
           </p>
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            It can be restored for {trashRetentionDays} days. After that it is
+            permanently deleted. Moving to Trash does not restore inventory
+            stock; use Return Invoice for that.
+          </p>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="trash-password"
+              className="block text-xs font-medium text-neutral-700"
+            >
+              Login Password
+            </label>
+            <input
+              id="trash-password"
+              type="password"
+              autoFocus
+              autoComplete="current-password"
+              value={trashPassword}
+              onChange={(e) => setTrashPassword(e.target.value)}
+              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="trash-reason"
+              className="block text-xs font-medium text-neutral-700"
+            >
+              Reason{' '}
+              <span className="font-normal text-neutral-400">(optional)</span>
+            </label>
+            <textarea
+              id="trash-reason"
+              rows={2}
+              value={trashReason}
+              onChange={(e) => setTrashReason(e.target.value)}
+              placeholder="Duplicate, cancelled sale, data entry error..."
+              className="w-full resize-y rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
+            />
+          </div>
+
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200">
             <button
               type="button"
-              onClick={() => setDeleteTarget(null)}
+              onClick={() => setTrashTarget(null)}
               className="rounded-lg border border-neutral-200 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
             >
               Cancel
             </button>
             <button
-              type="button"
-              disabled={deleting}
-              onClick={handleConfirmDelete}
+              type="submit"
+              disabled={trashing}
               className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
             >
-              {deleting ? 'Deleting...' : 'Delete Invoice'}
+              {trashing ? 'Moving...' : 'Move to Trash'}
             </button>
           </div>
-        </div>
+        </form>
+      </Modal>
+
+      {/* Return Invoice */}
+      <Modal
+        open={Boolean(returnTarget)}
+        title="Return Invoice"
+        onClose={() => setReturnTarget(null)}
+        size="md"
+      >
+        <form onSubmit={handleConfirmReturn} className="space-y-4">
+          <ErrorBanner
+            error={returnError}
+            onDismiss={() => setReturnError(null)}
+          />
+          <p className="text-sm text-neutral-600">
+            Return invoice{' '}
+            <span className="font-mono font-medium text-neutral-900">
+              {returnTarget?.invoiceNumber}
+            </span>{' '}
+            for{' '}
+            <span className="font-medium text-neutral-900">
+              {returnTarget?.companyName}
+            </span>
+            ?
+          </p>
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            This cancels the invoice and adds{' '}
+            <span className="font-medium">
+              {formatNumber(
+                returnTarget?.items.reduce(
+                  (sum, item) => sum + item.quantity,
+                  0,
+                ) ?? 0,
+              )}{' '}
+              units
+            </span>{' '}
+            back into inventory across {returnTarget?.items.length ?? 0}{' '}
+            {returnTarget?.items.length === 1 ? 'line item' : 'line items'}. This
+            action cannot be repeated.
+          </p>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="return-reason"
+              className="block text-xs font-medium text-neutral-700"
+            >
+              Return Reason{' '}
+              <span className="font-normal text-neutral-400">(optional)</span>
+            </label>
+            <textarea
+              id="return-reason"
+              rows={2}
+              value={returnReason}
+              onChange={(e) => setReturnReason(e.target.value)}
+              placeholder="Customer returned goods, damaged batch..."
+              className="w-full resize-y rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200">
+            <button
+              type="button"
+              onClick={() => setReturnTarget(null)}
+              className="rounded-lg border border-neutral-200 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={returning}
+              className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+            >
+              {returning ? 'Returning...' : 'Return & Restock'}
+            </button>
+          </div>
+        </form>
       </Modal>
     </section>
   )

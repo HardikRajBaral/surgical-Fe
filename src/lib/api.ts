@@ -9,6 +9,9 @@ import type {
   InventoryItem,
   Invoice,
   LoginResponse,
+  ReturnInvoiceInput,
+  TrashInvoiceInput,
+  TrashInvoiceResponse,
   UpdateInventoryInput,
   ValidationIssueDetail,
 } from '../types/api'
@@ -236,14 +239,25 @@ export const inventoryApi = {
 
 export const invoiceApi = {
   list: () => request<Invoice[]>('/api/v1/invoices'),
+  trash: () => request<TrashInvoiceResponse>('/api/v1/invoices/trash'),
   get: (id: string) => request<Invoice>(`/api/v1/invoices/${id}`),
   create: (input: CreateInvoiceInput) =>
     request<Invoice>('/api/v1/invoices', {
       method: 'POST',
       body: JSON.stringify(input),
     }),
-  remove: (id: string) =>
-    request<void>(`/api/v1/invoices/${id}`, {
-      method: 'DELETE',
+  trashInvoice: (id: string, input: TrashInvoiceInput) =>
+    request<Invoice>(`/api/v1/invoices/${id}/trash`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  restore: (id: string) =>
+    request<Invoice>(`/api/v1/invoices/${id}/restore`, {
+      method: 'POST',
+    }),
+  returnInvoice: (id: string, input: ReturnInvoiceInput = {}) =>
+    request<Invoice>(`/api/v1/invoices/${id}/return`, {
+      method: 'POST',
+      body: JSON.stringify(input),
     }),
 }

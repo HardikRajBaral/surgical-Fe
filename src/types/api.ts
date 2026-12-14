@@ -62,9 +62,29 @@ export interface Invoice {
   sellerAddress: string
   sellerVat: string | null
   sellerPhone: string | null
+  trashedAt: string | null
+  trashedBy: string | null
+  trashReason: string | null
+  returnedAt: string | null
+  returnedBy: string | null
+  returnReason: string | null
   items: InvoiceLineItem[]
   createdAt: string
   updatedAt: string
+}
+
+export interface TrashInvoiceResponse {
+  invoices: Invoice[]
+  retentionDays: number
+}
+
+export interface TrashInvoiceInput {
+  password: string
+  reason?: string
+}
+
+export interface ReturnInvoiceInput {
+  reason?: string
 }
 
 export interface CreateInvoiceItemInput {

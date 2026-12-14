@@ -30,6 +30,26 @@ export function InvoicePrintSheet({ invoice }: InvoicePrintSheetProps) {
 
       <h2 className="invoice-title">Tax Invoice</h2>
 
+      {(invoice.returnedAt || invoice.trashedAt) && (
+        <div className="invoice-status-stamp">
+          <strong>
+            {invoice.returnedAt ? 'RETURNED / CANCELLED' : 'TRASHED COPY'}
+          </strong>
+          <span>
+            {invoice.returnedAt
+              ? `Returned ${formatDate(invoice.returnedAt)}`
+              : invoice.trashedAt
+                ? `Trashed ${formatDate(invoice.trashedAt)}`
+                : ''}
+            {invoice.returnReason
+              ? ` · ${invoice.returnReason}`
+              : invoice.trashReason
+                ? ` · ${invoice.trashReason}`
+                : ''}
+          </span>
+        </div>
+      )}
+
       <div className="invoice-meta">
         <div className="invoice-meta-item">
           <span className="invoice-meta-label">Invoice No.:</span>

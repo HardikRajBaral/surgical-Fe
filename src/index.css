@@ -119,6 +119,27 @@
   text-transform: uppercase;
 }
 
+.invoice-status-stamp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 1mm 4mm;
+  margin: -2mm 0 2mm;
+  padding: 0.8mm 0;
+  border-top: 0.6pt solid #dc2626;
+  border-bottom: 0.6pt solid #dc2626;
+  color: #b91c1c;
+  font-size: 8pt;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.invoice-status-stamp strong {
+  font-size: 9pt;
+  letter-spacing: 0.08em;
+}
+
 .invoice-meta {
   display: flex;
   justify-content: space-between;
@@ -149,7 +170,7 @@
 }
 
 .invoice-seller {
-  margin-top: 4mm;
+  margin-top: 3mm;
   font-size: 9.5pt;
   line-height: 1.3;
 }
@@ -160,7 +181,7 @@
 }
 
 .invoice-buyer {
-  margin-top: 4mm;
+  margin-top: 3mm;
 }
 
 .invoice-section-title {
@@ -180,7 +201,7 @@
 
 .invoice-buyer-table th,
 .invoice-buyer-table td {
-  padding: 0.95mm 2mm;
+  padding: 0.8mm 2mm;
   border: 0.5pt solid var(--invoice-line);
   font-size: 9.5pt;
   text-align: left;
@@ -194,7 +215,7 @@
 }
 
 .invoice-intro {
-  margin-top: 3mm;
+  margin-top: 2.5mm;
   font-size: 9.5pt;
   line-height: 1.45;
 }
@@ -205,7 +226,7 @@
 
 .invoice-items {
   width: 100%;
-  margin-top: 2.5mm;
+  margin-top: 2mm;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -228,7 +249,7 @@
 }
 
 .invoice-items tbody tr {
-  height: 6mm;
+  height: 5.6mm;
 }
 
 .invoice-items .invoice-center {
@@ -275,7 +296,7 @@
 }
 
 .invoice-words {
-  margin-top: 4mm;
+  margin-top: 3mm;
 }
 
 .invoice-words-label {
@@ -285,8 +306,8 @@
 }
 
 .invoice-words-value {
-  min-height: 9mm;
-  padding: 2mm 2.5mm;
+  min-height: 8mm;
+  padding: 1.6mm 2.5mm;
   border: 0.5pt solid var(--invoice-line);
   background: #f8fafd;
   font-size: 9.5pt;
@@ -294,13 +315,13 @@
 }
 
 .invoice-note {
-  margin-top: 3mm !important;
+  margin-top: 2.5mm !important;
   color: #555;
   font-size: 9pt;
 }
 
 .invoice-closing {
-  margin-top: 3.5mm !important;
+  margin-top: 3mm !important;
 }
 
 .invoice-signatures {
