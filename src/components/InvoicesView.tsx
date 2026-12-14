@@ -2,13 +2,13 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { invoiceApi } from '../lib/api'
 import {
   formatDate,
-  formatDateTime,
   formatMoney,
   formatNumber,
   round2,
 } from '../lib/format'
 import type { CreateInvoiceInput, InventoryItem, Invoice } from '../types/api'
 import { ErrorBanner } from './ErrorBanner'
+import { InvoicePrintSheet } from './InvoicePrintSheet'
 import { Modal } from './Modal'
 
 interface InvoicesViewProps {
@@ -45,6 +45,7 @@ export function InvoicesView({
   const [invoiceNumber, setInvoiceNumber] = useState('')
   const [companyName, setCompanyName] = useState('')
   const [customerName, setCustomerName] = useState('')
+  const [customerAddress, setCustomerAddress] = useState('')
   const [vatNumber, setVatNumber] = useState('')
   const [vatRate, setVatRate] = useState('13')
   const [pickerSearch, setPickerSearch] = useState('')
@@ -145,6 +146,7 @@ export function InvoicesView({
     setInvoiceNumber(suggestInvoiceNumber(invoices.length))
     setCompanyName('')
     setCustomerName('')
+    setCustomerAddress('')
     setVatNumber('')
     setVatRate('13')
     setPickerSearch('')
@@ -293,6 +295,7 @@ export function InvoicesView({
       invoiceNumber: invoiceNumber.trim(),
       companyName: companyName.trim(),
       customerName: customerName.trim(),
+      customerAddress: customerAddress.trim() || undefined,
       vatNumber: vatNumber.trim() || undefined,
       vatRate: vatRate.trim() === '' ? undefined : parsedVat,
       items: parsedItems,
@@ -547,6 +550,24 @@ export function InvoicesView({
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Dr. Aarav Sharma"
                 className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
+              />
+            </div>
+
+            <div className="space-y-1.5 sm:col-span-2">
+              <label
+                htmlFor="inv-address"
+                className="block text-xs font-medium text-neutral-700"
+              >
+                Buyer Address{' '}
+                <span className="font-normal text-neutral-400">(optional)</span>
+              </label>
+              <textarea
+                id="inv-address"
+                rows={2}
+                value={customerAddress}
+                onChange={(e) => setCustomerAddress(e.target.value)}
+                placeholder="Lazimpat, Kathmandu"
+                className="w-full resize-y rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
               />
             </div>
 
@@ -868,133 +889,31 @@ export function InvoicesView({
             ? `Invoice ${selectedInvoice.invoiceNumber}`
             : 'Invoice'
         }
+        subtitle={
+          'Preview and print the tax invoice. Choose "Save as PDF" in the print dialog to download a copy.'
+        }
         onClose={() => setSelectedInvoice(null)}
         size="xl"
         printable
       >
         {selectedInvoice && (
-          <div className="space-y-6">
-            <div className="flex flex-col gap-4 sm:flex-row sm:justify-between border-b border-neutral-200 pb-5">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  From
-                </p>
-                <h3 className="mt-1 text-base font-semibold text-neutral-900">
-                  {selectedInvoice.sellerName}
-                </h3>
-                <p className="text-sm text-neutral-600">
-                  {selectedInvoice.sellerAddress}
-                </p>
-                {selectedInvoice.sellerVat && (
-                  <p className="text-xs text-neutral-500 mt-1">
-                    VAT: <span className="font-mono">{selectedInvoice.sellerVat}</span>
-                  </p>
-                )}
-                {selectedInvoice.sellerPhone && (
-                  <p className="text-xs text-neutral-500">
-                    Phone: {selectedInvoice.sellerPhone}
-                  </p>
-                )}
-              </div>
+          <div className="space-y-4">
+            <InvoicePrintSheet invoice={selectedInvoice} />
 
-              <div className="sm:text-right">
-                <p className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Invoice
-                </p>
-                <p className="mt-1 font-mono text-base font-semibold text-neutral-900">
-                  {selectedInvoice.invoiceNumber}
-                </p>
-                <p className="text-xs text-neutral-500 mt-1">
-                  Issued {formatDateTime(selectedInvoice.createdAt)}
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                Bill To
-              </p>
-              <p className="mt-1 text-sm font-semibold text-neutral-900">
-                {selectedInvoice.companyName}
-              </p>
-              <p className="text-sm text-neutral-600">
-                Attn: {selectedInvoice.customerName}
-              </p>
-              {selectedInvoice.vatNumber && (
-                <p className="text-xs text-neutral-500 mt-0.5">
-                  VAT: <span className="font-mono">{selectedInvoice.vatNumber}</span>
-                </p>
-              )}
-            </div>
-
-            <div className="overflow-hidden rounded-lg border border-neutral-200">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-neutral-200 bg-neutral-50 text-xs font-medium uppercase tracking-wider text-neutral-500">
-                    <th className="px-4 py-2.5">Product</th>
-                    <th className="px-4 py-2.5 text-right">Unit Price</th>
-                    <th className="px-4 py-2.5 text-right">Qty</th>
-                    <th className="px-4 py-2.5 text-right">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-200">
-                  {selectedInvoice.items.map((item) => (
-                    <tr key={item.id}>
-                      <td className="px-4 py-2.5 font-medium text-neutral-900">
-                        {item.productName}
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-neutral-700">
-                        {formatMoney(item.unitPrice)}
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-neutral-700">
-                        {formatNumber(item.quantity)}
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums font-medium text-neutral-900">
-                        {formatMoney(item.lineTotal)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="flex justify-end">
-              <div className="w-full max-w-xs space-y-1.5 text-sm">
-                <div className="flex justify-between text-neutral-600">
-                  <span>Subtotal</span>
-                  <span className="font-mono tabular-nums">
-                    {formatMoney(selectedInvoice.subtotal)}
-                  </span>
-                </div>
-                <div className="flex justify-between text-neutral-600">
-                  <span>VAT ({selectedInvoice.vatRate}%)</span>
-                  <span className="font-mono tabular-nums">
-                    {formatMoney(selectedInvoice.vatAmount)}
-                  </span>
-                </div>
-                <div className="flex justify-between border-t border-neutral-200 pt-2 text-base font-semibold text-neutral-900">
-                  <span>Total</span>
-                  <span className="font-mono tabular-nums">
-                    {formatMoney(selectedInvoice.totalAmount)}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-200 no-print">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="rounded-lg border border-neutral-200 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
-              >
-                Print Invoice
-              </button>
+            <div className="flex items-center justify-end gap-2 border-t border-neutral-200 pt-3 no-print">
               <button
                 type="button"
                 onClick={() => setSelectedInvoice(null)}
+                className="rounded-lg border border-neutral-200 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
                 className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 cursor-pointer"
               >
-                Done
+                Print / Save PDF
               </button>
             </div>
           </div>

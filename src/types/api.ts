@@ -50,6 +50,7 @@ export interface Invoice {
   vatNumber: string | null
   companyName: string
   customerName: string
+  customerAddress: string | null
   subtotal: number
   vatRate: number
   vatAmount: number
@@ -73,6 +74,7 @@ export interface CreateInvoiceInput {
   customerName: string
   companyName: string
   vatNumber?: string
+  customerAddress?: string
   vatRate?: number
   items: CreateInvoiceItemInput[]
 }

@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 interface ModalProps {
   open: boolean
@@ -34,9 +35,15 @@ export function Modal({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [open, onClose])
 
+  useEffect(() => {
+    if (!open || !printable) return
+    document.body.classList.add('printable-modal-open')
+    return () => document.body.classList.remove('printable-modal-open')
+  }, [open, printable])
+
   if (!open) return null
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/35 p-4 overflow-y-auto print:static print:bg-transparent print:p-0"
       role="dialog"
@@ -75,7 +82,8 @@ export function Modal({
 
         <div className="px-6 py-5 print:p-0">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

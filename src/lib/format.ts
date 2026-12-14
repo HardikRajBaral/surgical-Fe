@@ -9,6 +9,10 @@ export function formatMoney(amount: number): string {
   return `Rs. ${moneyFormatter.format(amount)}`
 }
 
+export function formatAmount(amount: number): string {
+  return moneyFormatter.format(amount)
+}
+
 export function formatNumber(value: number): string {
   return intFormatter.format(value)
 }
