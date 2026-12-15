@@ -34,16 +34,19 @@ interface DraftLineItem {
 
 function suggestInvoiceNumber(existingInvoices: Invoice[]): string {
   const { prefix } = getCurrentNepaliFiscalYear()
-  const usedNumbers = new Set(
-    existingInvoices.map((invoice) => invoice.invoiceNumber),
-  )
 
-  let sequence = 1
-  while (usedNumbers.has(`${prefix}${String(sequence).padStart(2, '0')}`)) {
-    sequence += 1
+  let highestSequence = 0
+  for (const invoice of existingInvoices) {
+    const number = invoice.trashOriginalNumber ?? invoice.invoiceNumber
+    if (!number.startsWith(prefix)) continue
+
+    const sequence = Number.parseInt(number.slice(prefix.length), 10)
+    if (Number.isFinite(sequence) && sequence > highestSequence) {
+      highestSequence = sequence
+    }
   }
 
-  return `${prefix}${String(sequence).padStart(2, '0')}`
+  return `${prefix}${String(highestSequence + 1).padStart(2, '0')}`
 }
 
 type InvoiceTab = 'active' | 'trash'
@@ -224,7 +227,7 @@ export function InvoicesView({
   }, [draftItems, inventoryById, vatRate])
 
   function openCreateModal() {
-    setInvoiceNumber(suggestInvoiceNumber(invoices))
+    setInvoiceNumber(suggestInvoiceNumber([...invoices, ...trashInvoices]))
     setCompanyName('')
     setCustomerName('')
     setCustomerAddress('')
@@ -638,6 +641,11 @@ export function InvoicesView({
                       {inv.returnedAt && !inv.trashedAt && (
                         <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
                           Returned
+                        </span>
+                      )}
+                      {inv.trashedAt && (
+                        <span className="mt-1 inline-flex rounded-full bg-neutral-200 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-600">
+                          Inactive
                         </span>
                       )}
                     </td>
