@@ -13,6 +13,7 @@ import {
   round2,
 } from '../lib/format'
 import { CUSTOMER_TYPES, type CustomerType } from '../lib/customerTypes'
+import { getCurrentNepaliFiscalYear } from '../lib/fiscalYear'
 import type { CreateInvoiceInput, InventoryItem, Invoice } from '../types/api'
 import { ErrorBanner } from './ErrorBanner'
 import { InvoicePrintSheet } from './InvoicePrintSheet'
@@ -31,16 +32,25 @@ interface DraftLineItem {
   quantity: string
 }
 
-function suggestInvoiceNumber(existingCount: number): string {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = String(now.getMonth() + 1).padStart(2, '0')
-  const d = String(now.getDate()).padStart(2, '0')
-  const seq = String(existingCount + 1).padStart(3, '0')
-  return `INV-${y}${m}${d}-${seq}`
+function suggestInvoiceNumber(existingInvoices: Invoice[]): string {
+  const { prefix } = getCurrentNepaliFiscalYear()
+  const usedNumbers = new Set(
+    existingInvoices.map((invoice) => invoice.invoiceNumber),
+  )
+
+  let sequence = 1
+  while (usedNumbers.has(`${prefix}${String(sequence).padStart(2, '0')}`)) {
+    sequence += 1
+  }
+
+  return `${prefix}${String(sequence).padStart(2, '0')}`
 }
 
 type InvoiceTab = 'active' | 'trash'
+
+function displayInvoiceNumber(invoice: Invoice): string {
+  return invoice.trashOriginalNumber ?? invoice.invoiceNumber
+}
 
 function trashExpiry(trashedAt: string | null, retentionDays: number): string {
   if (!trashedAt) return '—'
@@ -187,7 +197,7 @@ export function InvoicesView({
     if (!query) return visibleInvoices
     return visibleInvoices.filter(
       (inv) =>
-        inv.invoiceNumber.toLowerCase().includes(query) ||
+        displayInvoiceNumber(inv).toLowerCase().includes(query) ||
         inv.companyName.toLowerCase().includes(query) ||
         inv.customerName.toLowerCase().includes(query) ||
         (inv.vatNumber ?? '').toLowerCase().includes(query) ||
@@ -214,7 +224,7 @@ export function InvoicesView({
   }, [draftItems, inventoryById, vatRate])
 
   function openCreateModal() {
-    setInvoiceNumber(suggestInvoiceNumber(invoices.length))
+    setInvoiceNumber(suggestInvoiceNumber(invoices))
     setCompanyName('')
     setCustomerName('')
     setCustomerAddress('')
@@ -415,7 +425,7 @@ export function InvoicesView({
       setTrashPassword('')
       setTrashReason('')
       setNotice(
-        `Invoice ${trashTarget.invoiceNumber} moved to Trash. It can be restored for ${trashRetentionDays} days.`,
+        `Invoice ${displayInvoiceNumber(trashTarget)} moved to Trash. It can be restored for ${trashRetentionDays} days.`,
       )
       setTab('trash')
       await Promise.all([onRefresh(), loadTrash()])
@@ -432,7 +442,7 @@ export function InvoicesView({
     try {
       await invoiceApi.restore(invoice.id)
       setSelectedInvoice(null)
-      setNotice(`Invoice ${invoice.invoiceNumber} restored to the active list.`)
+      setNotice(`Invoice ${displayInvoiceNumber(invoice)} restored to the active list.`)
       setTab('active')
       await Promise.all([onRefresh(), loadTrash()])
     } catch (err) {
@@ -457,7 +467,7 @@ export function InvoicesView({
         reason: returnReason.trim() || undefined,
       })
       setNotice(
-        `Invoice ${returnTarget.invoiceNumber} returned. Its item quantities were added back to inventory.`,
+        `Invoice ${displayInvoiceNumber(returnTarget)} returned. Its item quantities were added back to inventory.`,
       )
       setReturnTarget(null)
       setReturnReason('')
@@ -624,7 +634,7 @@ export function InvoicesView({
                     }`}
                   >
                     <td className="px-4 py-3 font-mono text-xs font-medium text-neutral-900 whitespace-nowrap">
-                      <div>{inv.invoiceNumber}</div>
+                      <div>{displayInvoiceNumber(inv)}</div>
                       {inv.returnedAt && !inv.trashedAt && (
                         <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
                           Returned
@@ -729,9 +739,13 @@ export function InvoicesView({
                 required
                 value={invoiceNumber}
                 onChange={(e) => setInvoiceNumber(e.target.value)}
-                placeholder="INV-2026-001"
+                placeholder={`${getCurrentNepaliFiscalYear().prefix}01`}
                 className="w-full rounded-lg border border-neutral-300 px-3 py-2 font-mono text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
               />
+              <p className="text-[11px] text-neutral-400">
+                Fiscal year {getCurrentNepaliFiscalYear().label}; numbering
+                resets at Shrawan 1.
+              </p>
             </div>
 
             <div className="space-y-1.5">
@@ -1143,7 +1157,7 @@ export function InvoicesView({
         open={Boolean(selectedInvoice)}
         title={
           selectedInvoice
-            ? `Invoice ${selectedInvoice.invoiceNumber}`
+            ? `Invoice ${displayInvoiceNumber(selectedInvoice)}`
             : 'Invoice'
         }
         subtitle={
@@ -1223,7 +1237,7 @@ export function InvoicesView({
           <p className="text-sm text-neutral-600">
             Move invoice{' '}
             <span className="font-mono font-medium text-neutral-900">
-              {trashTarget?.invoiceNumber}
+              {trashTarget ? displayInvoiceNumber(trashTarget) : ''}
             </span>{' '}
             for{' '}
             <span className="font-medium text-neutral-900">
@@ -1307,7 +1321,7 @@ export function InvoicesView({
           <p className="text-sm text-neutral-600">
             Return invoice{' '}
             <span className="font-mono font-medium text-neutral-900">
-              {returnTarget?.invoiceNumber}
+              {returnTarget ? displayInvoiceNumber(returnTarget) : ''}
             </span>{' '}
             for{' '}
             <span className="font-medium text-neutral-900">

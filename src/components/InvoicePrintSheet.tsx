@@ -11,6 +11,8 @@ const MIN_ITEM_ROWS = 10
 
 export function InvoicePrintSheet({ invoice }: InvoicePrintSheetProps) {
   const blankRows = Math.max(0, MIN_ITEM_ROWS - invoice.items.length)
+  const displayInvoiceNumber =
+    invoice.trashOriginalNumber ?? invoice.invoiceNumber
   return (
     <article className="invoice-sheet">
       <header className="invoice-header">
@@ -53,7 +55,7 @@ export function InvoicePrintSheet({ invoice }: InvoicePrintSheetProps) {
       <div className="invoice-meta">
         <div className="invoice-meta-item">
           <span className="invoice-meta-label">Invoice No.:</span>
-          <span className="invoice-meta-value">{invoice.invoiceNumber}</span>
+          <span className="invoice-meta-value">{displayInvoiceNumber}</span>
         </div>
         <div className="invoice-meta-item invoice-meta-right">
           <span className="invoice-meta-label">Date:</span>

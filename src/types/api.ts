@@ -65,6 +65,7 @@ export interface Invoice {
   trashedAt: string | null
   trashedBy: string | null
   trashReason: string | null
+  trashOriginalNumber: string | null
   returnedAt: string | null
   returnedBy: string | null
   returnReason: string | null
